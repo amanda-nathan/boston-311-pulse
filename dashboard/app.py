@@ -120,35 +120,32 @@ if len(trend):
 view = st.sidebar.radio("View", ["All neighborhoods", "My neighborhood", "Trends & types"])
 nbhd = st.sidebar.selectbox("Neighborhood (type to search)", sorted(hoods["neighborhood"].tolist()))
 st.sidebar.markdown("[View the code on GitHub](https://github.com/amanda-nathan/boston-311-pulse)")
-st.sidebar.markdown("**Bring your own AI (optional)**")
-ai_vendor = st.sidebar.selectbox(
-    "Understand free-form questions with",
-    ["Keyword / local (free)", "Claude", "OpenAI-compatible"],
-    help="Keyword is free. Or bring any model: Claude, or any OpenAI-compatible endpoint "
-         "(OpenAI, Groq, OpenRouter, a local server). Keys are used only this session, never stored.")
+st.sidebar.markdown("**AI for understanding questions**")
+ai_mode = st.sidebar.selectbox(
+    "Mode", ["Free (keyword, or local model)", "Bring your own key"],
+    help="Free uses keyword matching in the cloud, or a free local model on a laptop. Or bring any "
+         "provider's key. Keys are used only this session, never stored.")
+# Each preset is (provider_path, base_url_or_None, default_model). Everything except Claude goes through the
+# one OpenAI-compatible path, so a single menu covers OpenAI, Grok, Groq, OpenRouter, local servers, etc.
+_PROVIDERS = {
+    "Claude (Anthropic)": ("anthropic", None, "claude-opus-4-8"),
+    "OpenAI": ("openai", "https://api.openai.com/v1", "gpt-4o-mini"),
+    "xAI (Grok)": ("openai", "https://api.x.ai/v1", "grok-2-latest"),
+    "Groq": ("openai", "https://api.groq.com/openai/v1", "llama-3.1-8b-instant"),
+    "OpenRouter (one key, hundreds of models)": ("openai", "https://openrouter.ai/api/v1", "openai/gpt-4o-mini"),
+    "Together": ("openai", "https://api.together.xyz/v1", "meta-llama/Llama-3.1-8B-Instruct-Turbo"),
+    "Other / local server": ("openai", "http://localhost:1234/v1", "local-model"),
+}
 user_key, user_base_url, user_model, forced_provider = None, None, None, None
-if ai_vendor == "Claude":
-    user_key = st.sidebar.text_input("Claude API key", type="password",
-                                     help="Your Anthropic key (sk-ant-...). Used only this session.")
-    forced_provider = "anthropic" if user_key else None
-elif ai_vendor == "OpenAI-compatible":
-    # Most providers speak the OpenAI /chat/completions API, so one option covers many. Presets fill the
-    # base URL; you supply your own key. OpenRouter in particular fronts hundreds of models (Grok, Gemini,
-    # Llama, Claude, ...) behind one key, so it is the closest thing to "all providers in one".
-    _presets = {
-        "OpenAI": ("https://api.openai.com/v1", "gpt-4o-mini"),
-        "xAI (Grok)": ("https://api.x.ai/v1", "grok-2-latest"),
-        "Groq (fast, free tier)": ("https://api.groq.com/openai/v1", "llama-3.1-8b-instant"),
-        "OpenRouter (hundreds of models)": ("https://openrouter.ai/api/v1", "openai/gpt-4o-mini"),
-        "Together": ("https://api.together.xyz/v1", "meta-llama/Llama-3.1-8B-Instruct-Turbo"),
-        "Other / local server": ("http://localhost:1234/v1", "local-model"),
-    }
-    preset = st.sidebar.selectbox("Provider", list(_presets))
-    du, dm = _presets[preset]
-    user_base_url = st.sidebar.text_input("Base URL", value=du)
+if ai_mode == "Bring your own key":
+    choice = st.sidebar.selectbox("Provider", list(_PROVIDERS))
+    p, du, dm = _PROVIDERS[choice]
+    if du is not None:
+        user_base_url = st.sidebar.text_input("Base URL", value=du)
     user_model = st.sidebar.text_input("Model", value=dm, help="Edit to any model your provider offers.")
     user_key = st.sidebar.text_input("API key", type="password", help="Used only this session, never stored.")
-    forced_provider = "openai" if user_key else None
+    forced_provider = p if user_key else None
+    st.sidebar.caption("Tip: OpenRouter gives you Grok, Gemini, Llama, Claude and more through one key.")
 
 with st.sidebar.expander("About / how this works"):
     _mode = {"ollama": "a free local AI model", "anthropic": "Claude",
