@@ -283,7 +283,19 @@ if view.startswith("All"):
     except Exception as e:
         st.caption(f"(Map unavailable right now: {e})")
     plot = hoods.copy()
-    plot["rate_pct"] = (plot["on_time_rate"] * 100).round(0)
+    _metric_opts = {
+        "On-time rate (%)": ("on_time_rate", True, ".0f"),
+        "Requests": ("cases_total", False, ","),
+        "Closed": ("cases_closed", False, ","),
+        "Median days to close": ("median_days_to_close", False, ".1f"),
+        "Open & overdue": ("open_and_overdue", False, ","),
+    }
+    mlabel = st.selectbox("Rank bars by", list(_metric_opts), key="bar_metric")
+    mcol, is_pct, mfmt = _metric_opts[mlabel]
+    plot["metric_val"] = plot[mcol] * (100 if is_pct else 1)
+    if is_pct:
+        plot["metric_val"] = plot["metric_val"].round(0)
+    xscale = alt.Scale(domain=[0, 100]) if is_pct else alt.Scale(nice=True)
     if sel_area:
         # When a neighborhood is picked: it's amber, everyone else goes grey, and its name is labeled on it.
         plot["group"] = ["Selected" if ma == sel_area else "Other" for ma in plot["map_area"]]
@@ -293,26 +305,26 @@ if view.startswith("All"):
         cscale = alt.Scale(domain=["Reported", "Few requests (thin)"], range=[BLUE, GRAY])
     yenc = alt.Y("neighborhood:N", title=None, sort="-x")
     bar = alt.Chart(plot).mark_bar(cornerRadiusEnd=4).encode(
-        x=alt.X("rate_pct:Q", title="On-time rate (%)", scale=alt.Scale(domain=[0, 100])),
+        x=alt.X("metric_val:Q", title=mlabel, scale=xscale),
         y=yenc,
         color=alt.Color("group:N", title=None, scale=cscale),
         tooltip=[alt.Tooltip("neighborhood:N", title="Neighborhood"),
+                 alt.Tooltip("metric_val:Q", title=mlabel, format=mfmt),
                  alt.Tooltip("cases_total:Q", title="Requests", format=","),
-                 alt.Tooltip("rate_pct:Q", title="On-time %", format=".0f"),
                  alt.Tooltip("median_days_to_close:Q", title="Median days", format=".1f")],
     )
     chart = bar
     if sel_area:
         sel_df = plot[plot["group"] == "Selected"]
         label = alt.Chart(sel_df).mark_text(align="left", dx=5, color=AMBER, fontWeight="bold").encode(
-            x="rate_pct:Q", y=yenc, text="neighborhood:N")
+            x="metric_val:Q", y=yenc, text="neighborhood:N")
         chart = bar + label
-    st.markdown("#### On-time rate by neighborhood")
+    st.markdown(f"#### {mlabel} by neighborhood")
     if sel_area:
         picked = ", ".join(plot.loc[plot["group"] == "Selected", "neighborhood"])
         st.caption(f"Highlighting {picked} in amber; the rest are greyed. Use Show all / reset to clear.")
     else:
-        st.caption("Each bar is a neighborhood, sorted by on-time rate. Thin-sample neighborhoods are greyed; read their counts, not their rate.")
+        st.caption("Each bar is a neighborhood. Thin-sample neighborhoods are greyed; read their counts, not their rate.")
     st.altair_chart(chart.properties(height=480), width="stretch")
     tbl = pd.DataFrame({
         "Neighborhood": hoods["neighborhood"].values,
