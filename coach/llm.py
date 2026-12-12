@@ -57,8 +57,9 @@ ROUTER_SYSTEM = (
     "\"neighborhood\": <a neighborhood name from the provided list if the question is about a DIFFERENT "
     "neighborhood than the user's, else null>}. "
     "intent meanings: on_time_rate = how on-time / how well served / performance; volume = how many "
-    "requests; speed = how long to close; citywide = the whole city / all neighborhoods; help = what can I "
-    "ask; out_of_scope = anything 311 cannot answer (e.g. bike crashes, crime, weather)."
+    "requests; speed = how long to close; citywide = the whole city / all neighborhoods; weather = how "
+    "weather, snow, rain, or storms affect 311 demand; help = what can I ask; out_of_scope = anything 311 "
+    "cannot answer (e.g. bike crashes, crime)."
 )
 
 
@@ -79,7 +80,7 @@ def route(question: str, own_neighborhood: str, neighborhoods: list[str],
     failure so the caller can fall back to keyword routing. The model never returns a statistic."""
     prompt = (f"User's neighborhood: {own_neighborhood}\nKnown neighborhoods: {neighborhoods}\n"
               f"Question: {question}")
-    allowed = {"on_time_rate", "volume", "speed", "citywide", "help", "out_of_scope"}
+    allowed = {"on_time_rate", "volume", "speed", "citywide", "weather", "help", "out_of_scope"}
     try:
         if provider == "ollama":
             raw = _ollama_json(prompt, model or os.environ.get("OLLAMA_MODEL", "llama3.2:3b"),

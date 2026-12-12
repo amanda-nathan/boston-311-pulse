@@ -97,6 +97,16 @@ def a_rate(n) -> Answer:
               "cases_total": n.cases_total, "median_days_to_close": n.median_days_to_close})
 
 
+def a_weather(scope: Scope) -> Answer:
+    w = scope.weather_effect()
+    if w is None:
+        return Answer("I don't have the weather data joined in yet.")
+    return Answer(
+        f"Weather here is citywide: on the {w['snow_days']} snow days this year, Boston averaged "
+        f"{w['snow_avg']:,} 311 requests a day versus {w['clear_avg']:,} on clear days.",
+        data=w)
+
+
 def a_out_of_scope(n, question: str) -> Answer:
     bikeish = any(w in question.lower() for w in ("bike", "bicycle", "cyclist", "crash", "collision"))
     extra = " This dataset is 311 service requests only, so it has no bike or crash data." if bikeish else ""
@@ -116,6 +126,7 @@ def _dispatch(scope: Scope, n, intent: str, question: str, other: str | None) ->
         "volume": lambda: a_volume(n),
         "speed": lambda: a_speed(n),
         "on_time_rate": lambda: a_rate(n),
+        "weather": lambda: a_weather(scope),
     }.get(intent, lambda: a_out_of_scope(n, question))()
 
 
@@ -135,6 +146,8 @@ def answer(scope: Scope, question: str) -> Answer:
     other = _mentions_other(scope, question)
     if other:
         return a_decline_other(scope, other)
+    if any(w in q for w in ("weather", "snow", "snowfall", "rain", "storm", "temperature")):
+        return a_weather(scope)
     if any(w in q for w in ("how many", "volume", "requests", "cases", "count")):
         return a_volume(n)
     if any(w in q for w in ("how long", "days", "fast", "slow", "time to close", "turnaround")):

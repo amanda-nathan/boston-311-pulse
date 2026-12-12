@@ -61,3 +61,17 @@ class Scope:
         with connect() as con:
             return [r[0] for r in con.execute(
                 "select neighborhood from fct_neighborhood_responsiveness order by neighborhood").fetchall()]
+
+    @staticmethod
+    def weather_effect() -> dict | None:
+        """Citywide: how daily request volume compares on snow days vs clear days (from the weather join)."""
+        with connect() as con:
+            row = con.execute(
+                """select sum(case when is_snow_day then 1 else 0 end),
+                          round(avg(case when is_snow_day then cases_opened end)),
+                          round(avg(case when not is_snow_day then cases_opened end))
+                   from fct_daily_311_weather where temp_max_f is not null"""
+            ).fetchone()
+        if not row or row[0] is None:
+            return None
+        return {"snow_days": int(row[0]), "snow_avg": int(row[1]), "clear_avg": int(row[2])}

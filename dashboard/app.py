@@ -79,6 +79,8 @@ if len(trend):
     st.caption(f"Data through {through}. Source refreshes daily; the pipeline rebuilds on a nightly schedule.")
 
 view = st.sidebar.radio("View", ["All neighborhoods", "My neighborhood", "Trends & types"])
+nbhd = st.sidebar.selectbox("Neighborhood (type to search)", sorted(hoods["neighborhood"].tolist()))
+st.sidebar.markdown("[View the code on GitHub](https://github.com/amanda-nathan/boston-311-pulse)")
 
 with st.sidebar.expander("About / how this works"):
     _mode = {"ollama": "a free local AI model", "anthropic": "Claude",
@@ -136,7 +138,8 @@ if view.startswith("All"):
     )
 elif view == "My neighborhood":
     st.info("One neighborhood at a time. The coach below uses only this neighborhood's rows plus citywide totals and declines other neighborhoods, the data-isolation pattern you'd use for partner-facing data.")
-    name = st.selectbox("Neighborhood", hoods["neighborhood"].tolist())
+    name = nbhd  # chosen in the left sidebar
+    st.caption(f"Showing {name}. Change it with the Neighborhood search in the left sidebar.")
     row = hoods[hoods["neighborhood"] == name].iloc[0]
 
     a, b, c = st.columns(3)
