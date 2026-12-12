@@ -179,7 +179,10 @@ if view.startswith("All"):
             pdk.Deck(layers=[layer], initial_view_state=view_state,
                      map_provider="carto", map_style=pdk.map_styles.CARTO_LIGHT,  # free basemap, no token
                      tooltip={"text": "{name}\nOn-time: {on_time_pct}%\nRequests: {cases_total}"}),
-            on_select="rerun", selection_mode="single-object")
+            on_select="rerun", selection_mode="single-object", key="nbhd_map")
+        if st.button("Show all / reset selection"):
+            st.session_state.pop("nbhd_map", None)
+            st.rerun()
 
         # Color legend: the blue gradient with the actual on-time-rate endpoints.
         stops = ", ".join(f"rgb({r},{g},{b}) {i/(len(_BLUES)-1)*100:.0f}%"
@@ -191,7 +194,7 @@ if view.startswith("All"):
             f'background:linear-gradient(to right,{stops});border:1px solid #ddd;"></div>'
             f'<span>{hi*100:.0f}%</span></div>',
             unsafe_allow_html=True)
-        st.caption("Click a neighborhood to see its numbers below. Click empty space on the map to clear.")
+        st.caption("Click a neighborhood for its details below; use Show all / reset to clear. The ranked list and table below always show every neighborhood.")
 
         picked = None
         try:
