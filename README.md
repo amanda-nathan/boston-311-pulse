@@ -1,11 +1,17 @@
 # Boston 311 Pulse
 
+**Live demo:** https://boston-311-pulse-xtsqjj6zsdw2wr3ega9whv.streamlit.app/
+
 **When you report a problem to Boston 311, does it get handled on time, and is every neighborhood served the same?**
 
-Boston 311 Pulse takes the City of Boston's live 311 service-request data, defines one trustworthy
-responsiveness metric in tested SQL, shows it in a citywide staff view and a single-neighborhood view with
-different access rules, and puts a coach on top that can only answer for your neighborhood plus citywide
-totals, proven by a known-answer eval and a neighborhood-isolation test in CI.
+Boston 311 Pulse takes the City of Boston's live 311 service-request data, joins it to daily weather,
+defines one trustworthy responsiveness metric in tested SQL, shows it across three views (all neighborhoods,
+one neighborhood, trends and types), and puts a coach on top that answers only for the chosen neighborhood
+plus citywide totals, proven by a known-answer eval and a neighborhood-isolation test in CI.
+
+The coach understands questions with a free local model on a laptop, or Claude in the cloud, and falls back
+to keyword matching; either way every number comes from the tested data, so it phrases but never computes a
+figure. It handles on-time rate, volume, speed, citywide, and weather questions, and declines the rest.
 
 It is built in the same shape as a modern analytics role: take a raw platform and turn it into dashboards
 people use every week and an AI tool they can trust. The data refreshes daily, so the pipeline runs itself
