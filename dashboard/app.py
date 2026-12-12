@@ -164,14 +164,32 @@ with st.sidebar.expander("About / how this works"):
 
 st.subheader("Citywide on-time rate")
 c1, c2, c3 = st.columns(3)
-c1.metric("Case-weighted (use this)", f"{metric['on_time_rate_weighted']*100:.0f}%")
-c2.metric("Plain average of neighborhoods", f"{metric['on_time_rate_naive']*100:.0f}%")
-c3.metric("Requests this year", f"{int(metric['cases_total']):,}")
+_H_ONTIME = "On time = the city closed the request by its own service-level target date (SLA) for that request type."
+_H_WEIGHTED = "Case-weighted: every request counts once, so busy neighborhoods carry their true weight. The honest citywide figure."
+_H_NAIVE = "A plain average of each neighborhood's rate, which lets a quiet neighborhood count as much as a busy one. Shown only for contrast; do not quote it."
+_H_REQUESTS = "A 311 service request: a report from a resident or city worker (pothole, missed trash, graffiti, streetlight, etc.)."
+_H_MEDIAN = "Median days to close: half of the closed requests took less time than this, half took more. Only counts requests that are closed."
+
+c1.metric("Case-weighted (use this)", f"{metric['on_time_rate_weighted']*100:.0f}%", help=_H_WEIGHTED)
+c2.metric("Plain average of neighborhoods", f"{metric['on_time_rate_naive']*100:.0f}%", help=_H_NAIVE)
+c3.metric("Requests this year", f"{int(metric['cases_total']):,}", help=_H_REQUESTS)
 st.caption(
     f"{int(metric['cases_closed']):,} closed so far. The city's on-time flag matched the published dates on "
     f"{'all' if int(metric['flag_mismatches'])==0 else 'all but ' + format(int(metric['flag_mismatches']), ',')} closed cases, "
     "a basic data-trust check. Lead with the case-weighted rate, not the plain average."
 )
+with st.expander("What do these terms mean?"):
+    st.markdown(
+        "- **311 request:** a report from a resident or city worker, like a pothole, missed trash pickup, "
+        "graffiti, or a broken streetlight.\n"
+        "- **On time:** the city closed the request by its own target date (the service-level agreement, or "
+        "SLA) for that kind of request. Different request types have different targets.\n"
+        "- **On-time rate:** the share of requests that were handled on time.\n"
+        "- **Case-weighted vs plain average:** case-weighted counts every request once (the honest citywide "
+        "number); a plain average of neighborhood rates lets a quiet neighborhood count as much as a busy "
+        "one, so it is shown only for contrast.\n"
+        "- **Median days to close:** half of the closed requests took less time than this, half took more.\n"
+        "- **Open & overdue:** still open past its target date.")
 st.divider()
 
 if view.startswith("All"):
@@ -233,9 +251,9 @@ if view.startswith("All"):
             md = next((r.median_days_to_close for r in mapdata.itertuples() if r.map_area == nm), None)
             st.markdown(f"**{nm}**")
             m1, m2, m3 = st.columns(3)
-            m1.metric("On-time rate", f"{otp}%")
-            m2.metric("Requests", f"{int(ct):,}" if isinstance(ct, (int, float)) else str(ct))
-            m3.metric("Median days to close", f"{md:.1f}" if md is not None else "n/a")
+            m1.metric("On-time rate", f"{otp}%", help=_H_ONTIME)
+            m2.metric("Requests", f"{int(ct):,}" if isinstance(ct, (int, float)) else str(ct), help=_H_REQUESTS)
+            m3.metric("Median days to close", f"{md:.1f}" if md is not None else "n/a", help=_H_MEDIAN)
         elif picked:
             st.info(f"{picked.get('name')} has no matched 311 data in this file.")
         sel_area = picked.get("name") if picked else None
@@ -284,9 +302,9 @@ elif view == "My neighborhood":
     row = hoods[hoods["neighborhood"] == name].iloc[0]
 
     a, b, c = st.columns(3)
-    a.metric("On-time rate", f"{row['on_time_rate']*100:.0f}%")
-    b.metric("Requests", f"{int(row['cases_total']):,}")
-    c.metric("Median days to close", f"{row['median_days_to_close']:.1f}" if pd.notna(row['median_days_to_close']) else "n/a")
+    a.metric("On-time rate", f"{row['on_time_rate']*100:.0f}%", help=_H_ONTIME)
+    b.metric("Requests", f"{int(row['cases_total']):,}", help=_H_REQUESTS)
+    c.metric("Median days to close", f"{row['median_days_to_close']:.1f}" if pd.notna(row['median_days_to_close']) else "n/a", help=_H_MEDIAN)
     if row["is_small"]:
         st.warning(f"Only {int(row['cases_total']):,} requests here, so read the count ({int(row['on_time_count'])} on time), not the rate.")
 
