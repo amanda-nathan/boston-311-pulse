@@ -302,19 +302,22 @@ if view.startswith("All"):
     st.markdown("#### On-time rate by neighborhood")
     st.caption("Each bar is a neighborhood, sorted by on-time rate. Thin-sample neighborhoods are greyed; read their counts, not their rate.")
     st.altair_chart(bar, width="stretch")
-    disp = (hoods.assign(on_time_pct=(hoods["on_time_rate"] * 100).round(0))[
-            ["neighborhood", "cases_total", "cases_closed", "on_time_pct", "median_days_to_close", "open_and_overdue"]]
-            .rename(columns={"neighborhood": "Neighborhood", "cases_total": "Requests", "cases_closed": "Closed",
-                             "on_time_pct": "On-time %", "median_days_to_close": "Median days",
-                             "open_and_overdue": "Open & overdue"}))
+    tbl = pd.DataFrame({
+        "Neighborhood": hoods["neighborhood"].values,
+        "Requests": hoods["cases_total"].astype("Int64").values,
+        "Closed": hoods["cases_closed"].astype("Int64").values,
+        "On-time %": (hoods["on_time_rate"] * 100).round(0).astype("Int64").values,
+        "Median days": hoods["median_days_to_close"].round(1).values,
+        "Open & overdue": hoods["open_and_overdue"].astype("Int64").values,
+    })
+    styler = tbl.style.format({"Requests": "{:,}", "Closed": "{:,}", "On-time %": "{:.0f}",
+                               "Median days": "{:.1f}", "Open & overdue": "{:,}"})
     if sel_area:
         sel_mask = (hoods["map_area"] == sel_area).to_numpy()
-        styled = disp.style.apply(
-            lambda row: ["background-color: #fde2e2" if sel_mask[disp.index.get_loc(row.name)] else ""
+        styler = styler.apply(
+            lambda row: ["background-color: #ffd6dd; color: #111" if sel_mask[row.name] else ""
                          for _ in row], axis=1)
-        st.dataframe(styled, width="stretch", hide_index=True)
-    else:
-        st.dataframe(disp, width="stretch", hide_index=True)
+    st.dataframe(styler, width="stretch", hide_index=True)
 elif view == "My neighborhood":
     st.info("One neighborhood at a time. The assistant below uses only this neighborhood's rows plus citywide totals and declines other neighborhoods, the data-isolation pattern you'd use for partner-facing data.")
     name = nbhd  # chosen in the left sidebar
