@@ -21,7 +21,7 @@ import urllib.request  # noqa: E402
 import pydeck as pdk  # noqa: E402
 from assistant import Scope, answer, answer_smart  # noqa: E402
 from assistant.db import DB_PATH  # noqa: E402
-from pipeline.refresh import build_warehouse, raw_present  # noqa: E402
+from pulse_pipeline.refresh import build_warehouse, raw_present  # noqa: E402
 
 # ColorBrewer "Blues" (sequential, colorblind-safe): light = lower on-time, dark = higher.
 _BLUES = [(222, 235, 247), (198, 219, 239), (158, 202, 225), (107, 174, 214),

@@ -24,7 +24,7 @@ That is it. The public URL it gives you is shareable.
 ## Good to know
 
 - **Self-refresh:** the app rebuilds when data is older than 12 hours. Change the window in
-  `pipeline/refresh.py` (`ttl_hours`), or force it with the sidebar button.
+  `pulse_pipeline/refresh.py` (`ttl_hours`), or force it with the sidebar button.
 - **Idle sleep:** free Community Cloud apps sleep after a period of no visitors and wake on the next visit
   (the wake can take a few seconds, plus a rebuild if the data went stale).
 - **No secrets needed:** everything runs on public data with no API key.
