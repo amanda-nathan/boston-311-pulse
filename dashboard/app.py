@@ -180,6 +180,17 @@ if view.startswith("All"):
                      map_provider="carto", map_style=pdk.map_styles.CARTO_LIGHT,  # free basemap, no token
                      tooltip={"text": "{name}\nOn-time: {on_time_pct}%\nRequests: {cases_total}"}),
             on_select="rerun", selection_mode="single-object")
+
+        # Color legend: the blue gradient with the actual on-time-rate endpoints.
+        stops = ", ".join(f"rgb({r},{g},{b}) {i/(len(_BLUES)-1)*100:.0f}%"
+                          for i, (r, g, b) in enumerate(_BLUES))
+        st.markdown(
+            f'<div style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:#555;">'
+            f'<span>{lo*100:.0f}% on time</span>'
+            f'<div style="flex:1;max-width:260px;height:12px;border-radius:6px;'
+            f'background:linear-gradient(to right,{stops});border:1px solid #ddd;"></div>'
+            f'<span>{hi*100:.0f}%</span></div>',
+            unsafe_allow_html=True)
         st.caption("Click a neighborhood to see its numbers below. Click empty space on the map to clear.")
 
         picked = None
