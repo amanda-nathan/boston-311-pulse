@@ -251,7 +251,7 @@ if view.startswith("All"):
         stops = ", ".join(f"rgb({r},{g},{b}) {i/(len(_BLUES)-1)*100:.0f}%"
                           for i, (r, g, b) in enumerate(_BLUES))
         st.markdown(
-            f'<div style="display:flex;align-items:center;gap:8px;font-size:0.85rem;color:#555;">'
+            f'<div style="display:flex;align-items:center;gap:8px;font-size:0.85rem;opacity:0.85;">'
             f'<span>{lo*100:.0f}% on time</span>'
             f'<div style="flex:1;max-width:260px;height:12px;border-radius:6px;'
             f'background:linear-gradient(to right,{stops});border:1px solid #ddd;"></div>'
