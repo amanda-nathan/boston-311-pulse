@@ -163,12 +163,13 @@ def answer(scope: Scope, question: str) -> Answer:
 # ---- LLM routing (the model understands the question; numbers still come from the marts) ---------------
 
 def answer_smart(scope: Scope, question: str, provider: str = "ollama", model: str | None = None,
-                 api_key: str | None = None) -> Answer:
+                 api_key: str | None = None, base_url: str | None = None) -> Answer:
     n = scope.neighborhood_facts()
     if n is None:
         return Answer(f"I don't have 311 data for {scope.neighborhood}.", refused=True)
     from . import llm
-    routed = llm.route(question, scope.neighborhood, _other_names(), provider=provider, model=model, api_key=api_key)
+    routed = llm.route(question, scope.neighborhood, _other_names(), provider=provider, model=model,
+                       api_key=api_key, base_url=base_url)
     if routed is None:
         return answer(scope, question)  # model unavailable -> keyword fallback
     other = routed.get("neighborhood")

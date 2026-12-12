@@ -120,10 +120,35 @@ if len(trend):
 view = st.sidebar.radio("View", ["All neighborhoods", "My neighborhood", "Trends & types"])
 nbhd = st.sidebar.selectbox("Neighborhood (type to search)", sorted(hoods["neighborhood"].tolist()))
 st.sidebar.markdown("[View the code on GitHub](https://github.com/amanda-nathan/boston-311-pulse)")
-user_key = st.sidebar.text_input(
-    "Your Claude API key (optional)", type="password",
-    help="Paste your own Anthropic key to let the assistant understand free-form questions via Claude. "
-         "It is used only for your session, never stored or logged. Leave blank to use the free keyword assistant.")
+st.sidebar.markdown("**Bring your own AI (optional)**")
+ai_vendor = st.sidebar.selectbox(
+    "Understand free-form questions with",
+    ["Keyword / local (free)", "Claude", "OpenAI-compatible"],
+    help="Keyword is free. Or bring any model: Claude, or any OpenAI-compatible endpoint "
+         "(OpenAI, Groq, OpenRouter, a local server). Keys are used only this session, never stored.")
+user_key, user_base_url, user_model, forced_provider = None, None, None, None
+if ai_vendor == "Claude":
+    user_key = st.sidebar.text_input("Claude API key", type="password",
+                                     help="Your Anthropic key (sk-ant-...). Used only this session.")
+    forced_provider = "anthropic" if user_key else None
+elif ai_vendor == "OpenAI-compatible":
+    # Most providers speak the OpenAI /chat/completions API, so one option covers many. Presets fill the
+    # base URL; you supply your own key. OpenRouter in particular fronts hundreds of models (Grok, Gemini,
+    # Llama, Claude, ...) behind one key, so it is the closest thing to "all providers in one".
+    _presets = {
+        "OpenAI": ("https://api.openai.com/v1", "gpt-4o-mini"),
+        "xAI (Grok)": ("https://api.x.ai/v1", "grok-2-latest"),
+        "Groq (fast, free tier)": ("https://api.groq.com/openai/v1", "llama-3.1-8b-instant"),
+        "OpenRouter (hundreds of models)": ("https://openrouter.ai/api/v1", "openai/gpt-4o-mini"),
+        "Together": ("https://api.together.xyz/v1", "meta-llama/Llama-3.1-8B-Instruct-Turbo"),
+        "Other / local server": ("http://localhost:1234/v1", "local-model"),
+    }
+    preset = st.sidebar.selectbox("Provider", list(_presets))
+    du, dm = _presets[preset]
+    user_base_url = st.sidebar.text_input("Base URL", value=du)
+    user_model = st.sidebar.text_input("Model", value=dm, help="Edit to any model your provider offers.")
+    user_key = st.sidebar.text_input("API key", type="password", help="Used only this session, never stored.")
+    forced_provider = "openai" if user_key else None
 
 with st.sidebar.expander("About / how this works"):
     _mode = {"ollama": "a free local AI model", "anthropic": "Claude",
@@ -280,16 +305,16 @@ elif view == "My neighborhood":
     st.altair_chart(chart + labels, width="stretch")
 
     st.markdown("#### Ask the 311 assistant")
-    prov = "anthropic" if user_key else assistant_provider()
-    mode = {"ollama": "understood by a free local model",
-            "anthropic": "understood by Claude" + (" (your key)" if user_key else ""),
-            "none": "keyword matching"}[prov]
+    prov = forced_provider or assistant_provider()
+    mode = {"ollama": "a free local model", "anthropic": "Claude",
+            "openai": "your OpenAI-compatible model", "none": "keyword matching"}[prov]
     st.caption(f"It answers only for this neighborhood and citywide, and declines other neighborhoods. "
                f"Question understanding: {mode}. Every number comes from the tested data.")
     q = st.text_input("Question", "What is our 311 on-time rate?")
     if q:
-        if prov == "anthropic":
-            ans = answer_smart(Scope(name), q, provider="anthropic", api_key=user_key or None)
+        if prov in ("anthropic", "openai"):
+            ans = answer_smart(Scope(name), q, provider=prov, model=user_model,
+                               api_key=user_key or None, base_url=user_base_url)
         elif prov != "none":
             ans = answer_smart(Scope(name), q, provider=prov)
         else:

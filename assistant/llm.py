@@ -8,6 +8,9 @@ Providers (pick what you have):
   - "ollama"    : a FREE local model (nothing leaves your computer). Needs Ollama running and a model pulled,
                   e.g. `ollama pull qwen3:8b`. Default host http://localhost:11434.
   - "anthropic" : the Claude API (a fraction of a cent per call). Needs ANTHROPIC_API_KEY.
+  - "openai"    : ANY OpenAI-compatible endpoint (OpenAI, Groq, OpenRouter, Together, a local LM Studio
+                  server, ...). Set the key, and optionally a base URL (default https://api.openai.com/v1)
+                  and model. So you are not locked to one vendor.
   - "none"      : return the deterministic text unchanged (no model, no cost).
 """
 from __future__ import annotations
@@ -74,8 +77,23 @@ def _ollama_json(prompt: str, model: str, host: str) -> str:
         return json.load(r)["message"]["content"]
 
 
+def _openai_chat(system: str, prompt: str, model: str, base_url: str, key: str) -> str:
+    """Call any OpenAI-compatible /chat/completions endpoint (OpenAI, Groq, OpenRouter, local, ...)."""
+    body = json.dumps({
+        "model": model,
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+        "temperature": 0,
+    }).encode()
+    req = urllib.request.Request(
+        base_url.rstrip("/") + "/chat/completions", data=body,
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        return json.load(r)["choices"][0]["message"]["content"]
+
+
 def route(question: str, own_neighborhood: str, neighborhoods: list[str],
-          provider: str = "ollama", model: str | None = None, api_key: str | None = None) -> dict | None:
+          provider: str = "ollama", model: str | None = None, api_key: str | None = None,
+          base_url: str | None = None) -> dict | None:
     """Classify a question into an intent (and a target neighborhood, if another one). Returns None on any
     failure so the caller can fall back to keyword routing. The model never returns a statistic.
 
@@ -98,6 +116,13 @@ def route(question: str, own_neighborhood: str, neighborhoods: list[str],
                 model=model or os.environ.get("BOSTON_311_MODEL", "claude-opus-4-8"),
                 max_tokens=200, system=ROUTER_SYSTEM, messages=[{"role": "user", "content": prompt}])
             raw = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
+        elif provider == "openai":
+            key = api_key or os.environ.get("OPENAI_API_KEY")
+            if not key:
+                return None
+            raw = _openai_chat(ROUTER_SYSTEM, prompt,
+                               model or os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
+                               base_url or os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1"), key)
         else:
             return None
         raw = re.sub(r"```(json)?|```", "", raw)
