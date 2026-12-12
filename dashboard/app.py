@@ -307,7 +307,8 @@ if view.startswith("All"):
     else:
         plot["group"] = ["Few requests (thin)" if small else "Reported" for small in plot["is_small"]]
         cscale = alt.Scale(domain=["Reported", "Few requests (thin)"], range=[BLUE, GRAY])
-    yenc = alt.Y("neighborhood:N", title=None, sort="-x")
+    yenc = alt.Y("neighborhood:N", title=None, sort="-x",
+                 axis=alt.Axis(labelOverlap=False, labelLimit=300))
     bar = alt.Chart(plot).mark_bar(cornerRadiusEnd=4).encode(
         x=alt.X("metric_val:Q", title=mlabel, scale=xscale),
         y=yenc,
@@ -329,7 +330,7 @@ if view.startswith("All"):
         st.caption(f"Highlighting {picked} in amber; the rest are greyed. Use Show all / reset to clear.")
     else:
         st.caption("Each bar is a neighborhood. Thin-sample neighborhoods are greyed; read their counts, not their rate.")
-    st.altair_chart(chart.properties(height=480), width="stretch")
+    st.altair_chart(chart.properties(height=max(520, len(plot) * 26)), width="stretch")
     tbl = pd.DataFrame({
         "Neighborhood": hoods["neighborhood"].values,
         "Requests": hoods["cases_total"].astype("Int64").values,
