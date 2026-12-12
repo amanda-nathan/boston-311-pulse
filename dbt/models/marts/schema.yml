@@ -29,6 +29,18 @@ models:
       - name: reason
         tests: [unique, not_null]
 
+  - name: fct_monthly_trend_by_neighborhood
+    description: Monthly 311 trend per neighborhood.
+    columns:
+      - name: neighborhood
+        tests: [not_null]
+
+  - name: fct_complaint_type_by_neighborhood
+    description: Complaint-type breakdown per neighborhood.
+    columns:
+      - name: neighborhood
+        tests: [not_null]
+
   - name: fct_daily_311_weather
     description: Daily 311 activity joined to Boston daily weather.
     columns:

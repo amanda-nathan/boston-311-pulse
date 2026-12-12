@@ -71,8 +71,10 @@ def load():
     daily = con.execute(
         "select * from fct_daily_311_weather where temp_max_f is not null order by day").df()
     mapdata = con.execute("select * from fct_map_neighborhood").df()
+    trend_nb = con.execute("select * from fct_monthly_trend_by_neighborhood").df()
+    types_nb = con.execute("select * from fct_complaint_type_by_neighborhood").df()
     con.close()
-    return hoods, metric, trend, types, daily, mapdata
+    return hoods, metric, trend, types, daily, mapdata, trend_nb, types_nb
 
 
 def _warehouse_current() -> bool:
@@ -84,6 +86,7 @@ def _warehouse_current() -> bool:
             con.execute(f"select 1 from {t} limit 1")
         # Probe columns the app relies on, so a schema change (not just a missing table) forces a rebuild.
         con.execute("select map_area from fct_neighborhood_responsiveness limit 1")
+        con.execute("select 1 from fct_monthly_trend_by_neighborhood limit 1")
         con.close()
         return True
     except Exception:
@@ -110,7 +113,7 @@ if not _warehouse_current():
                      "You can build it manually: `make all` (or run ingest then `dbt build`).")
             st.stop()
 
-hoods, metric, trend, types, daily, mapdata = load()
+hoods, metric, trend, types, daily, mapdata, trend_nb, types_nb = load()
 st.title("Boston 311 Pulse")
 st.caption("Are 311 service requests handled on time, and is every neighborhood served the same? Real City of Boston open data.")
 if len(trend):
@@ -383,7 +386,13 @@ elif view == "My neighborhood":
         )
 
 else:  # Trends & types
-    st.info("Citywide trends over time and by kind of request. Thin-volume types are greyed; read their count, not their rate.")
+    scope = st.radio("Show trends for", ["Citywide", nbhd], horizontal=True, key="trend_scope")
+    if scope != "Citywide":
+        trend = trend_nb[trend_nb["neighborhood"] == nbhd].sort_values("month")
+        types = types_nb[types_nb["neighborhood"] == nbhd].sort_values("cases_total", ascending=False)
+        st.info(f"Trends for {nbhd}. The weather comparison at the bottom stays citywide.")
+    else:
+        st.info("Citywide trends over time and by kind of request. Thin-volume types are greyed; read their count, not their rate.")
 
     t = trend.copy()
     t["month_label"] = pd.to_datetime(t["month"]).dt.strftime("%b")
