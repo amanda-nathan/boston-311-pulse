@@ -118,7 +118,8 @@ if len(trend):
     st.caption(f"Data through {through}. Source refreshes daily; the pipeline rebuilds on a nightly schedule.")
 
 view = st.sidebar.radio("View", ["All neighborhoods", "My neighborhood", "Trends & types"])
-nbhd = st.sidebar.selectbox("Neighborhood (type to search)", sorted(hoods["neighborhood"].tolist()))
+nbhd = st.sidebar.selectbox("Neighborhood (type to search)", sorted(hoods["neighborhood"].tolist()),
+                            key="nbhd_select")
 st.sidebar.markdown("[View the code on GitHub](https://github.com/amanda-nathan/boston-311-pulse)")
 st.sidebar.markdown("**AI for understanding questions**")
 ai_mode = st.sidebar.selectbox(
@@ -259,6 +260,17 @@ if view.startswith("All"):
         sel_area = picked.get("name") if picked else None
     except Exception as e:
         st.caption(f"(Map unavailable right now: {e})")
+
+    # When the map selection changes, point the sidebar neighborhood (used on the "My neighborhood" page)
+    # at it, so a pick on page 1 carries over to page 2. A merged polygon (e.g. Allston/Brighton) resolves
+    # to its largest 311 neighborhood.
+    if sel_area != st.session_state.get("_last_map_pick"):
+        st.session_state["_last_map_pick"] = sel_area
+        if sel_area:
+            match = hoods[hoods["map_area"] == sel_area].sort_values("cases_total", ascending=False)
+            if not match.empty:
+                st.session_state["nbhd_select"] = match.iloc[0]["neighborhood"]
+        st.rerun()
     plot = hoods.copy()
     plot["rate_pct"] = (plot["on_time_rate"] * 100).round(0)
     plot["group"] = [
