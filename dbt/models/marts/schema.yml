@@ -16,3 +16,15 @@ models:
         tests: [not_null]
       - name: cases_total
         tests: [not_null]
+
+  - name: fct_monthly_trend
+    description: 311 volume and on-time rate by month.
+    columns:
+      - name: month
+        tests: [unique, not_null]
+
+  - name: fct_complaint_type
+    description: 311 volume and on-time rate by complaint reason.
+    columns:
+      - name: reason
+        tests: [unique, not_null]

@@ -31,19 +31,24 @@ def load():
            from fct_neighborhood_responsiveness order by on_time_rate desc"""
     ).df()
     metric = con.execute("select * from mrt_citywide_responsiveness").df().iloc[0]
+    trend = con.execute("select * from fct_monthly_trend order by month").df()
+    types = con.execute("select * from fct_complaint_type order by cases_total desc").df()
     con.close()
-    return hoods, metric
+    return hoods, metric, trend, types
 
 
 if not DB_PATH.exists():
     st.error("Warehouse not built. Run `python ingest/fetch.py` then `dbt build` in dbt/.")
     st.stop()
 
-hoods, metric = load()
+hoods, metric, trend, types = load()
 st.title("Boston 311 Pulse")
 st.caption("Are 311 service requests handled on time, and is every neighborhood served the same? Real City of Boston open data.")
+if len(trend):
+    through = pd.to_datetime(trend["month"]).max().strftime("%B %Y")
+    st.caption(f"Data through {through}. Source refreshes daily; the pipeline rebuilds on a nightly schedule.")
 
-view = st.sidebar.radio("View", ["Citywide (staff)", "My neighborhood"])
+view = st.sidebar.radio("View", ["Citywide (staff)", "My neighborhood", "Trends & types"])
 
 st.subheader("Citywide on-time rate")
 c1, c2, c3 = st.columns(3)
@@ -84,7 +89,7 @@ if view.startswith("Citywide"):
                          "on_time_pct": "On-time %", "median_days_to_close": "Median days", "open_and_overdue": "Open & overdue"}),
         width="stretch", hide_index=True,
     )
-else:
+elif view == "My neighborhood":
     st.info("Neighborhood view. Access rule: this neighborhood's own numbers plus citywide totals only. No other neighborhood is named.")
     name = st.selectbox("Neighborhood", hoods["neighborhood"].tolist())
     row = hoods[hoods["neighborhood"] == name].iloc[0]
@@ -113,3 +118,50 @@ else:
     if q:
         ans = answer(Scope(name), q)
         (st.warning if ans.refused else st.success)(ans.text)
+
+else:  # Trends & types
+    st.info("Citywide trends over time and by kind of request. Thin-volume types are greyed; read their count, not their rate.")
+
+    t = trend.copy()
+    t["month_label"] = pd.to_datetime(t["month"]).dt.strftime("%b")
+    t["on_time_pct"] = (t["on_time_rate"] * 100).round(0)
+
+    st.markdown("#### On-time rate by month")
+    line = (
+        alt.Chart(t).mark_line(point=True, strokeWidth=2, color=BLUE).encode(
+            x=alt.X("month:T", title="Month"),
+            y=alt.Y("on_time_pct:Q", title="On-time rate (%)", scale=alt.Scale(domain=[0, 100])),
+            tooltip=[alt.Tooltip("month:T", title="Month"),
+                     alt.Tooltip("on_time_pct:Q", title="On-time %", format=".0f"),
+                     alt.Tooltip("cases_opened:Q", title="Opened", format=",")],
+        ).properties(height=260)
+    )
+    st.altair_chart(line, width="stretch")
+
+    st.markdown("#### Requests opened by month")
+    vol = (
+        alt.Chart(t).mark_bar(cornerRadiusEnd=4, color=BLUE).encode(
+            x=alt.X("month:T", title="Month"),
+            y=alt.Y("cases_opened:Q", title="Requests opened"),
+            tooltip=[alt.Tooltip("month:T", title="Month"), alt.Tooltip("cases_opened:Q", title="Opened", format=",")],
+        ).properties(height=220)
+    )
+    st.altair_chart(vol, width="stretch")
+
+    st.markdown("#### On-time rate by complaint type (top 12 by volume)")
+    ty = types.head(12).copy()
+    ty["group"] = ty["is_small"].map({True: "Few requests (thin)", False: "Reported"})
+    ty["on_time_pct"] = (ty["on_time_rate"] * 100).round(0)
+    bar = (
+        alt.Chart(ty).mark_bar(cornerRadiusEnd=4).encode(
+            x=alt.X("on_time_pct:Q", title="On-time rate (%)", scale=alt.Scale(domain=[0, 100])),
+            y=alt.Y("reason:N", title=None, sort="-x"),
+            color=alt.Color("group:N", title=None,
+                            scale=alt.Scale(domain=["Reported", "Few requests (thin)"], range=[BLUE, GRAY])),
+            tooltip=[alt.Tooltip("reason:N", title="Type"),
+                     alt.Tooltip("cases_total:Q", title="Requests", format=","),
+                     alt.Tooltip("on_time_pct:Q", title="On-time %", format=".0f"),
+                     alt.Tooltip("median_days_to_close:Q", title="Median days", format=".1f")],
+        ).properties(height=360)
+    )
+    st.altair_chart(bar, width="stretch")
