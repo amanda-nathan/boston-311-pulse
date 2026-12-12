@@ -75,18 +75,31 @@ def load():
     return hoods, metric, trend, types, daily, mapdata
 
 
+def _warehouse_current() -> bool:
+    """True only if the DB exists and has the latest expected tables. Guards against a stale build from a
+    previous deploy (an older schema) that is missing newer marts."""
+    try:
+        con = duckdb.connect(str(DB_PATH), read_only=True)
+        for t in ("mrt_citywide_responsiveness", "fct_map_neighborhood", "fct_daily_311_weather"):
+            con.execute(f"select 1 from {t} limit 1")
+        con.close()
+        return True
+    except Exception:
+        return False
+
 if st.sidebar.button("Refresh data now"):
     with st.spinner("Pulling fresh 311 + weather and rebuilding..."):
         try:
             ensure_warehouse(force=True)
-            st.cache_data.clear()
+            load.clear()
         except Exception as e:
             st.sidebar.error(f"Refresh failed: {e}")
 
-if not DB_PATH.exists():
-    with st.spinner("Building the warehouse from live data (first run, about a minute)..."):
+if not _warehouse_current():
+    with st.spinner("Building the warehouse from live data (about a minute)..."):
         try:
-            ensure_warehouse()
+            ensure_warehouse(force=True)
+            load.clear()
         except Exception as e:
             st.error(f"Could not build the warehouse automatically: {e}\n\n"
                      "You can build it manually: `make all` (or run ingest then `dbt build`).")
@@ -138,7 +151,7 @@ if view.startswith("All"):
     st.info("Every neighborhood, ranked by on-time rate. Thin-sample neighborhoods are flagged, not hidden.")
 
     st.markdown("#### Map: on-time rate by neighborhood")
-    st.caption("Darker blue = higher on-time rate. Boundaries from the City of Boston; grey areas have no matched 311 label.")
+    st.caption("Darker blue = higher on-time rate. Only the City of Boston runs this 311 system, so only Boston neighborhoods are shaded; surrounding towns appear on the basemap for context only. Grey areas have no matched 311 label.")
     try:
         gj = boston_geojson()
         rates = {r.map_area: r for r in mapdata.itertuples()}
@@ -158,9 +171,11 @@ if view.startswith("All"):
         layer = pdk.Layer("GeoJsonLayer", gj, pickable=True, stroked=True, filled=True,
                           get_fill_color="properties.fill", get_line_color=[255, 255, 255],
                           line_width_min_pixels=1)
-        view_state = pdk.ViewState(latitude=42.32, longitude=-71.07, zoom=10.2)
-        st.pydeck_chart(pdk.Deck(layers=[layer], initial_view_state=view_state, map_style=None,
-                        tooltip={"text": "{name}\nOn-time: {on_time_pct}%\nRequests: {cases_total}"}))
+        view_state = pdk.ViewState(latitude=42.32, longitude=-71.07, zoom=10.0)
+        st.pydeck_chart(pdk.Deck(
+            layers=[layer], initial_view_state=view_state,
+            map_provider="carto", map_style=pdk.map_styles.CARTO_LIGHT,  # free basemap, no token
+            tooltip={"text": "{name}\nOn-time: {on_time_pct}%\nRequests: {cases_total}"}))
     except Exception as e:
         st.caption(f"(Map unavailable right now: {e})")
     plot = hoods.copy()
