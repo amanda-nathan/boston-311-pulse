@@ -61,7 +61,7 @@ BLUE, AMBER, GRAY = "#2563eb", "#d97706", "#6b7280"
 def load():
     con = duckdb.connect(str(DB_PATH), read_only=True)
     hoods = con.execute(
-        """select neighborhood, cases_total, cases_closed, on_time_count, on_time_rate,
+        """select neighborhood, map_area, cases_total, cases_closed, on_time_count, on_time_rate,
                   open_and_overdue, median_days_to_close, is_small
            from fct_neighborhood_responsiveness order by on_time_rate desc"""
     ).df()

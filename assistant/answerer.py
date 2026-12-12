@@ -102,8 +102,10 @@ def a_weather(scope: Scope) -> Answer:
     if w is None:
         return Answer("I don't have the weather data joined in yet.")
     return Answer(
-        f"Weather here is citywide: on the {w['snow_days']} snow days this year, Boston averaged "
-        f"{w['snow_avg']:,} 311 requests a day versus {w['clear_avg']:,} on clear days.",
+        f"Citywide, on the {w['snow_days']} snow days this year Boston averaged {w['snow_avg']:,} 311 "
+        f"requests a day versus {w['clear_avg']:,} on clear days. Heads up: that is a simple day-by-day "
+        f"comparison, not cause and effect. Snow days tend to bring more snow and ice reports, but weekends, "
+        f"holidays and one-off events also move daily volume, and this does not adjust for them.",
         data=w)
 
 
