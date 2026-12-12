@@ -78,7 +78,7 @@ if len(trend):
     through = pd.to_datetime(trend["month"]).max().strftime("%B %Y")
     st.caption(f"Data through {through}. Source refreshes daily; the pipeline rebuilds on a nightly schedule.")
 
-view = st.sidebar.radio("View", ["Citywide (staff)", "My neighborhood", "Trends & types"])
+view = st.sidebar.radio("View", ["All neighborhoods", "My neighborhood", "Trends & types"])
 
 st.subheader("Citywide on-time rate")
 c1, c2, c3 = st.columns(3)
@@ -92,8 +92,8 @@ st.caption(
 )
 st.divider()
 
-if view.startswith("Citywide"):
-    st.info("Staff view. Access rule: all neighborhoods visible; thin-sample neighborhoods are flagged, not hidden.")
+if view.startswith("All"):
+    st.info("Every neighborhood, ranked by on-time rate. Thin-sample neighborhoods are flagged, not hidden.")
     plot = hoods.copy()
     plot["group"] = plot["is_small"].map({True: "Few requests (thin)", False: "Reported"})
     plot["rate_pct"] = (plot["on_time_rate"] * 100).round(0)
@@ -120,7 +120,7 @@ if view.startswith("Citywide"):
         width="stretch", hide_index=True,
     )
 elif view == "My neighborhood":
-    st.info("Neighborhood view. Access rule: this neighborhood's own numbers plus citywide totals only. No other neighborhood is named.")
+    st.info("One neighborhood at a time. The coach below uses only this neighborhood's rows plus citywide totals and declines other neighborhoods, the data-isolation pattern you'd use for partner-facing data.")
     name = st.selectbox("Neighborhood", hoods["neighborhood"].tolist())
     row = hoods[hoods["neighborhood"] == name].iloc[0]
 
