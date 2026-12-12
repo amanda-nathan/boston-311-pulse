@@ -152,6 +152,7 @@ st.divider()
 
 if view.startswith("All"):
     st.info("Every neighborhood, ranked by on-time rate. Thin-sample neighborhoods are flagged, not hidden.")
+    sel_area = None  # the neighborhood clicked on the map, if any
 
     st.markdown("#### Map: on-time rate by neighborhood")
     st.caption("Darker blue = higher on-time rate. Only the City of Boston runs this 311 system, so only Boston neighborhoods are shaded; surrounding towns appear on the basemap for context only. Grey areas have no matched 311 label.")
@@ -213,17 +214,23 @@ if view.startswith("All"):
             m3.metric("Median days to close", f"{md:.1f}" if md is not None else "n/a")
         elif picked:
             st.info(f"{picked.get('name')} has no matched 311 data in this file.")
+        sel_area = picked.get("name") if picked else None
     except Exception as e:
         st.caption(f"(Map unavailable right now: {e})")
     plot = hoods.copy()
-    plot["group"] = plot["is_small"].map({True: "Few requests (thin)", False: "Reported"})
     plot["rate_pct"] = (plot["on_time_rate"] * 100).round(0)
+    plot["group"] = [
+        "Selected" if (sel_area and ma == sel_area)
+        else ("Few requests (thin)" if small else "Reported")
+        for ma, small in zip(plot["map_area"], plot["is_small"])
+    ]
     bar = (
         alt.Chart(plot).mark_bar(cornerRadiusEnd=4).encode(
             x=alt.X("rate_pct:Q", title="On-time rate (%)", scale=alt.Scale(domain=[0, 100])),
             y=alt.Y("neighborhood:N", title=None, sort="-x"),
             color=alt.Color("group:N", title=None,
-                            scale=alt.Scale(domain=["Reported", "Few requests (thin)"], range=[BLUE, GRAY])),
+                            scale=alt.Scale(domain=["Selected", "Reported", "Few requests (thin)"],
+                                            range=[AMBER, BLUE, GRAY])),
             tooltip=[alt.Tooltip("neighborhood:N", title="Neighborhood"),
                      alt.Tooltip("cases_total:Q", title="Requests", format=","),
                      alt.Tooltip("rate_pct:Q", title="On-time %", format=".0f"),
@@ -233,13 +240,19 @@ if view.startswith("All"):
     st.markdown("#### On-time rate by neighborhood")
     st.caption("Each bar is a neighborhood, sorted by on-time rate. Thin-sample neighborhoods are greyed; read their counts, not their rate.")
     st.altair_chart(bar, width="stretch")
-    st.dataframe(
-        hoods.assign(on_time_pct=(hoods["on_time_rate"]*100).round(0))[
+    disp = (hoods.assign(on_time_pct=(hoods["on_time_rate"] * 100).round(0))[
             ["neighborhood", "cases_total", "cases_closed", "on_time_pct", "median_days_to_close", "open_and_overdue"]]
-        .rename(columns={"neighborhood": "Neighborhood", "cases_total": "Requests", "cases_closed": "Closed",
-                         "on_time_pct": "On-time %", "median_days_to_close": "Median days", "open_and_overdue": "Open & overdue"}),
-        width="stretch", hide_index=True,
-    )
+            .rename(columns={"neighborhood": "Neighborhood", "cases_total": "Requests", "cases_closed": "Closed",
+                             "on_time_pct": "On-time %", "median_days_to_close": "Median days",
+                             "open_and_overdue": "Open & overdue"}))
+    if sel_area:
+        sel_mask = (hoods["map_area"] == sel_area).to_numpy()
+        styled = disp.style.apply(
+            lambda row: ["background-color: #fde2e2" if sel_mask[disp.index.get_loc(row.name)] else ""
+                         for _ in row], axis=1)
+        st.dataframe(styled, width="stretch", hide_index=True)
+    else:
+        st.dataframe(disp, width="stretch", hide_index=True)
 elif view == "My neighborhood":
     st.info("One neighborhood at a time. The assistant below uses only this neighborhood's rows plus citywide totals and declines other neighborhoods, the data-isolation pattern you'd use for partner-facing data.")
     name = nbhd  # chosen in the left sidebar

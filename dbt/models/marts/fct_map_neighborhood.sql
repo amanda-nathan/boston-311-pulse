@@ -7,19 +7,7 @@
 with r as (select * from {{ ref('stg_requests') }}),
 mapped as (
     select
-        case neighborhood
-            when 'Allston' then 'Allston/Brighton'
-            when 'Brighton' then 'Allston/Brighton'
-            when 'Allston / Brighton' then 'Allston/Brighton'
-            when 'Downtown / Financial District' then 'Financial District/Downtown'
-            when 'Fenway / Kenmore / Audubon Circle / Longwood' then 'Fenway/Kenmore'
-            when 'Greater Mattapan' then 'Mattapan'
-            when 'South Boston / South Boston Waterfront' then 'South Boston'
-            when 'Boston' then null
-            when 'Unknown' then null
-            when 'Chestnut Hill' then null
-            else neighborhood
-        end as map_area,
+        {{ map_area('neighborhood') }} as map_area,
         is_on_time,
         is_closed,
         days_to_close

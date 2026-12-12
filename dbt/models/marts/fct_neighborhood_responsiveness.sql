@@ -5,6 +5,7 @@
 with r as (select * from {{ ref('stg_requests') }})
 select
     neighborhood,
+    {{ map_area('neighborhood') }}                                    as map_area,
     count(*)                                                          as cases_total,
     sum(case when is_closed then 1 else 0 end)                        as cases_closed,
     sum(case when is_on_time then 1 else 0 end)                       as on_time_count,
@@ -14,4 +15,4 @@ select
     round(median(days_to_close), 1)                                   as median_days_to_close,
     (count(*) < {{ small_min }})                                      as is_small
 from r
-group by neighborhood
+group by neighborhood, {{ map_area('neighborhood') }}
