@@ -331,6 +331,28 @@ if view.startswith("All"):
     else:
         st.caption("Each bar is a neighborhood. Thin-sample neighborhoods are greyed; read their counts, not their rate.")
     st.altair_chart(chart.properties(height=max(520, len(plot) * 26)), width="stretch")
+
+    st.markdown("#### Volume vs on-time rate")
+    st.caption("Each dot is a neighborhood. Right = more requests; up = handled on time more often. "
+               "Busy-and-struggling neighborhoods sit in the lower right. Your pick is amber.")
+    sc = plot.copy()
+    sc["on_time_pct"] = (sc["on_time_rate"] * 100).round(0)
+    scatter = alt.Chart(sc).mark_circle(size=130, opacity=0.8).encode(
+        x=alt.X("cases_total:Q", title="Requests this year (volume)"),
+        y=alt.Y("on_time_pct:Q", title="On-time rate (%)", scale=alt.Scale(domain=[0, 100])),
+        color=alt.Color("group:N", title=None, scale=cscale),
+        tooltip=[alt.Tooltip("neighborhood:N", title="Neighborhood"),
+                 alt.Tooltip("cases_total:Q", title="Requests", format=","),
+                 alt.Tooltip("on_time_pct:Q", title="On-time %", format=".0f"),
+                 alt.Tooltip("median_days_to_close:Q", title="Median days", format=".1f")],
+    )
+    if sel_area:
+        sc_lab = alt.Chart(sc[sc["group"] == "Selected"]).mark_text(
+            align="left", dx=7, color=AMBER, fontWeight="bold").encode(
+            x="cases_total:Q", y="on_time_pct:Q", text="neighborhood:N")
+        scatter = scatter + sc_lab
+    st.altair_chart(scatter.properties(height=400).interactive(), width="stretch")
+
     tbl = pd.DataFrame({
         "Neighborhood": hoods["neighborhood"].values,
         "Requests": hoods["cases_total"].astype("Int64").values,
