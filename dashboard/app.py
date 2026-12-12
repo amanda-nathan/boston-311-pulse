@@ -15,9 +15,23 @@ import pandas as pd
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from coach import Scope, answer  # noqa: E402
+import os  # noqa: E402
+import urllib.request  # noqa: E402
+from coach import Scope, answer, answer_smart  # noqa: E402
 from coach.db import DB_PATH  # noqa: E402
 from pipeline.refresh import ensure_warehouse  # noqa: E402
+
+
+@st.cache_data(ttl=300)
+def coach_provider() -> str:
+    """Pick how the coach understands questions: a free local model if Ollama is reachable, else Claude if a
+    key is set, else keyword matching. The numbers always come from the tested data regardless."""
+    try:
+        urllib.request.urlopen("http://localhost:11434/api/tags", timeout=1.5)
+        return "ollama"
+    except Exception:
+        pass
+    return "anthropic" if os.environ.get("ANTHROPIC_API_KEY") else "none"
 
 st.set_page_config(page_title="Boston 311 Pulse", layout="wide")
 BLUE, AMBER, GRAY = "#2563eb", "#d97706", "#6b7280"
@@ -129,10 +143,15 @@ elif view == "My neighborhood":
     st.altair_chart(chart + labels, width="stretch")
 
     st.markdown("#### Ask the 311 coach")
-    st.caption("It answers only for this neighborhood and citywide. Ask it about another neighborhood and it will decline.")
+    prov = coach_provider()
+    mode = {"ollama": "understood by a free local model",
+            "anthropic": "understood by Claude",
+            "none": "keyword matching"}[prov]
+    st.caption(f"It answers only for this neighborhood and citywide, and declines other neighborhoods. "
+               f"Question understanding: {mode}. Every number comes from the tested data.")
     q = st.text_input("Question", "What is our 311 on-time rate?")
     if q:
-        ans = answer(Scope(name), q)
+        ans = answer_smart(Scope(name), q, provider=prov) if prov != "none" else answer(Scope(name), q)
         (st.warning if ans.refused else st.success)(ans.text)
 
 else:  # Trends & types

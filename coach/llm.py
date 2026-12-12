@@ -51,6 +51,62 @@ def _anthropic(ans: Answer, model: str) -> str:
     return "".join(b.text for b in resp.content if getattr(b, "type", "") == "text").strip()
 
 
+ROUTER_SYSTEM = (
+    "You classify a question about Boston 311 service requests. Reply with ONLY a JSON object, no prose, no "
+    "code fences. Shape: {\"intent\": <one of on_time_rate|volume|speed|citywide|help|out_of_scope>, "
+    "\"neighborhood\": <a neighborhood name from the provided list if the question is about a DIFFERENT "
+    "neighborhood than the user's, else null>}. "
+    "intent meanings: on_time_rate = how on-time / how well served / performance; volume = how many "
+    "requests; speed = how long to close; citywide = the whole city / all neighborhoods; help = what can I "
+    "ask; out_of_scope = anything 311 cannot answer (e.g. bike crashes, crime, weather)."
+)
+
+
+def _ollama_json(prompt: str, model: str, host: str) -> str:
+    body = json.dumps({
+        "model": model,
+        "messages": [{"role": "system", "content": ROUTER_SYSTEM}, {"role": "user", "content": prompt}],
+        "stream": False, "think": False, "format": "json", "options": {"temperature": 0},
+    }).encode()
+    req = urllib.request.Request(f"{host}/api/chat", data=body, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        return json.load(r)["message"]["content"]
+
+
+def route(question: str, own_neighborhood: str, neighborhoods: list[str],
+          provider: str = "ollama", model: str | None = None) -> dict | None:
+    """Classify a question into an intent (and a target neighborhood, if another one). Returns None on any
+    failure so the caller can fall back to keyword routing. The model never returns a statistic."""
+    prompt = (f"User's neighborhood: {own_neighborhood}\nKnown neighborhoods: {neighborhoods}\n"
+              f"Question: {question}")
+    allowed = {"on_time_rate", "volume", "speed", "citywide", "help", "out_of_scope"}
+    try:
+        if provider == "ollama":
+            raw = _ollama_json(prompt, model or os.environ.get("OLLAMA_MODEL", "llama3.2:3b"),
+                               os.environ.get("OLLAMA_HOST", "http://localhost:11434"))
+        elif provider == "anthropic":
+            if not os.environ.get("ANTHROPIC_API_KEY"):
+                return None
+            import anthropic
+            client = anthropic.Anthropic()
+            resp = client.messages.create(
+                model=model or os.environ.get("BOSTON_311_MODEL", "claude-opus-4-8"),
+                max_tokens=200, system=ROUTER_SYSTEM, messages=[{"role": "user", "content": prompt}])
+            raw = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
+        else:
+            return None
+        raw = re.sub(r"```(json)?|```", "", raw)
+        raw = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL).strip()
+        obj = json.loads(raw)
+        intent = obj.get("intent")
+        if intent not in allowed:
+            return None
+        nb = obj.get("neighborhood")
+        return {"intent": intent, "neighborhood": nb if isinstance(nb, str) and nb else None}
+    except Exception:
+        return None
+
+
 def rephrase(ans: Answer, provider: str = "none", model: str | None = None) -> str:
     """Rephrase an Answer with the chosen provider. Falls back to the original text on any failure."""
     try:
