@@ -39,9 +39,20 @@ the published open, close, and SLA dates. Mismatches are counted and surfaced, n
 
 ## The data (public, free, daily)
 
-City of Boston 311 service requests, via the open-data CKAN datastore API (no key). One record per request,
-with when it opened and closed, its SLA target, the city's on-time flag, and the neighborhood. Refreshed
-daily, which is why the nightly CI schedule earns its keep.
+Two independent public sources, joined by date:
+
+- **City of Boston 311 service requests**, via the open-data CKAN datastore API (no key). One record per
+  request: when it opened and closed, its SLA target, the city's on-time flag, and the neighborhood.
+  Refreshed daily, which is why the nightly CI schedule earns its keep.
+- **Boston daily weather**, via Open-Meteo's free historical archive (no key). Joined to 311 by date to ask
+  whether request volume and on-time performance move with the weather. (On the current data, snow days
+  average noticeably more requests than clear days.)
+
+## Live and self-refreshing
+
+The dashboard builds its own warehouse on first run and rebuilds when the data is more than 12 hours old, so
+a hosted copy stays current without anyone running anything. There is also a **Refresh data now** button.
+To put it online for free, see [docs/DEPLOY.md](docs/DEPLOY.md) (Streamlit Community Cloud).
 
 ## How it maps to a modern data stack
 

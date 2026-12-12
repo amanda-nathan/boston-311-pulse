@@ -10,6 +10,7 @@ setup:
 
 ingest:
 	$(PY) ingest/fetch.py --year 2026
+	$(PY) ingest/fetch_weather.py --year 2026
 
 build:
 	cd dbt && BOSTON_311_DB=$(CURDIR)/boston_311.duckdb DBT_PROFILES_DIR=$(CURDIR)/dbt \

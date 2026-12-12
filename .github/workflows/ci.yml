@@ -27,6 +27,9 @@ jobs:
       - name: Ingest fresh Boston 311 data
         run: python ingest/fetch.py --year 2026
 
+      - name: Ingest Boston weather (Open-Meteo)
+        run: python ingest/fetch_weather.py --year 2026
+
       - name: Build + test the warehouse (dbt)
         working-directory: dbt
         env:

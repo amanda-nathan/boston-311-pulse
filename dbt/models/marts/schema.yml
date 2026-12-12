@@ -28,3 +28,9 @@ models:
     columns:
       - name: reason
         tests: [unique, not_null]
+
+  - name: fct_daily_311_weather
+    description: Daily 311 activity joined to Boston daily weather.
+    columns:
+      - name: day
+        tests: [unique, not_null]

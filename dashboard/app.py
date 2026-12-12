@@ -17,6 +17,7 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from coach import Scope, answer  # noqa: E402
 from coach.db import DB_PATH  # noqa: E402
+from pipeline.refresh import ensure_warehouse  # noqa: E402
 
 st.set_page_config(page_title="Boston 311 Pulse", layout="wide")
 BLUE, AMBER, GRAY = "#2563eb", "#d97706", "#6b7280"
@@ -33,15 +34,30 @@ def load():
     metric = con.execute("select * from mrt_citywide_responsiveness").df().iloc[0]
     trend = con.execute("select * from fct_monthly_trend order by month").df()
     types = con.execute("select * from fct_complaint_type order by cases_total desc").df()
+    daily = con.execute(
+        "select * from fct_daily_311_weather where temp_max_f is not null order by day").df()
     con.close()
-    return hoods, metric, trend, types
+    return hoods, metric, trend, types, daily
 
+
+if st.sidebar.button("Refresh data now"):
+    with st.spinner("Pulling fresh 311 + weather and rebuilding..."):
+        try:
+            ensure_warehouse(force=True)
+            st.cache_data.clear()
+        except Exception as e:
+            st.sidebar.error(f"Refresh failed: {e}")
 
 if not DB_PATH.exists():
-    st.error("Warehouse not built. Run `python ingest/fetch.py` then `dbt build` in dbt/.")
-    st.stop()
+    with st.spinner("Building the warehouse from live data (first run, about a minute)..."):
+        try:
+            ensure_warehouse()
+        except Exception as e:
+            st.error(f"Could not build the warehouse automatically: {e}\n\n"
+                     "You can build it manually: `make all` (or run ingest then `dbt build`).")
+            st.stop()
 
-hoods, metric, trend, types = load()
+hoods, metric, trend, types, daily = load()
 st.title("Boston 311 Pulse")
 st.caption("Are 311 service requests handled on time, and is every neighborhood served the same? Real City of Boston open data.")
 if len(trend):
@@ -165,3 +181,27 @@ else:  # Trends & types
         ).properties(height=360)
     )
     st.altair_chart(bar, width="stretch")
+
+    st.markdown("#### Weather and demand: daily requests vs snowfall")
+    st.caption("Second data source: daily Boston weather (Open-Meteo), joined to 311 by date. Each dot is a day.")
+    if len(daily):
+        dd = daily.copy()
+        dd["snowfall_in"] = dd["snowfall_in"].fillna(0)
+        dd["snow"] = dd["is_snow_day"].map({True: "Snow day", False: "No snow"})
+        scatter = (
+            alt.Chart(dd).mark_circle(opacity=0.7).encode(
+                x=alt.X("snowfall_in:Q", title="Snowfall (inches)"),
+                y=alt.Y("cases_opened:Q", title="Requests opened that day"),
+                color=alt.Color("snow:N", title=None,
+                                scale=alt.Scale(domain=["No snow", "Snow day"], range=[GRAY, BLUE])),
+                tooltip=[alt.Tooltip("day:T", title="Date"),
+                         alt.Tooltip("cases_opened:Q", title="Opened", format=","),
+                         alt.Tooltip("snowfall_in:Q", title="Snow (in)", format=".1f"),
+                         alt.Tooltip("temp_max_f:Q", title="High (F)", format=".0f")],
+            ).properties(height=300).interactive()
+        )
+        st.altair_chart(scatter, width="stretch")
+        snow = dd[dd["is_snow_day"]]["cases_opened"].mean()
+        clear = dd[~dd["is_snow_day"]]["cases_opened"].mean()
+        st.caption(f"On the {int(dd['is_snow_day'].sum())} snow days this year, Boston averaged "
+                   f"{snow:,.0f} requests a day versus {clear:,.0f} on clear days.")
