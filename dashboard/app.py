@@ -1,0 +1,115 @@
+"""Boston 311 Pulse dashboard: a citywide staff view and a single-neighborhood view over the same models.
+
+Run:  streamlit run dashboard/app.py
+
+Staff see every neighborhood, with thin-sample ones flagged. The neighborhood view shows one neighborhood's
+own numbers plus citywide totals only, never naming another neighborhood, mirroring the coach's isolation.
+Numbers lead with counts, and the citywide rate is case-weighted, not a plain average.
+"""
+from __future__ import annotations
+import sys
+from pathlib import Path
+import altair as alt
+import duckdb
+import pandas as pd
+import streamlit as st
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from coach import Scope, answer  # noqa: E402
+from coach.db import DB_PATH  # noqa: E402
+
+st.set_page_config(page_title="Boston 311 Pulse", layout="wide")
+BLUE, AMBER, GRAY = "#2563eb", "#d97706", "#6b7280"
+
+
+@st.cache_data
+def load():
+    con = duckdb.connect(str(DB_PATH), read_only=True)
+    hoods = con.execute(
+        """select neighborhood, cases_total, cases_closed, on_time_count, on_time_rate,
+                  open_and_overdue, median_days_to_close, is_small
+           from fct_neighborhood_responsiveness order by on_time_rate desc"""
+    ).df()
+    metric = con.execute("select * from mrt_citywide_responsiveness").df().iloc[0]
+    con.close()
+    return hoods, metric
+
+
+if not DB_PATH.exists():
+    st.error("Warehouse not built. Run `python ingest/fetch.py` then `dbt build` in dbt/.")
+    st.stop()
+
+hoods, metric = load()
+st.title("Boston 311 Pulse")
+st.caption("Are 311 service requests handled on time, and is every neighborhood served the same? Real City of Boston open data.")
+
+view = st.sidebar.radio("View", ["Citywide (staff)", "My neighborhood"])
+
+st.subheader("Citywide on-time rate")
+c1, c2, c3 = st.columns(3)
+c1.metric("Case-weighted (use this)", f"{metric['on_time_rate_weighted']*100:.0f}%")
+c2.metric("Plain average of neighborhoods", f"{metric['on_time_rate_naive']*100:.0f}%")
+c3.metric("Requests this year", f"{int(metric['cases_total']):,}")
+st.caption(
+    f"{int(metric['cases_closed']):,} closed so far. The city's on-time flag matched the published dates on "
+    f"{'all' if int(metric['flag_mismatches'])==0 else 'all but ' + format(int(metric['flag_mismatches']), ',')} closed cases, "
+    "a basic data-trust check. Lead with the case-weighted rate, not the plain average."
+)
+st.divider()
+
+if view.startswith("Citywide"):
+    st.info("Staff view. Access rule: all neighborhoods visible; thin-sample neighborhoods are flagged, not hidden.")
+    plot = hoods.copy()
+    plot["group"] = plot["is_small"].map({True: "Few requests (thin)", False: "Reported"})
+    plot["rate_pct"] = (plot["on_time_rate"] * 100).round(0)
+    bar = (
+        alt.Chart(plot).mark_bar(cornerRadiusEnd=4).encode(
+            x=alt.X("rate_pct:Q", title="On-time rate (%)", scale=alt.Scale(domain=[0, 100])),
+            y=alt.Y("neighborhood:N", title=None, sort="-x"),
+            color=alt.Color("group:N", title=None,
+                            scale=alt.Scale(domain=["Reported", "Few requests (thin)"], range=[BLUE, GRAY])),
+            tooltip=[alt.Tooltip("neighborhood:N", title="Neighborhood"),
+                     alt.Tooltip("cases_total:Q", title="Requests", format=","),
+                     alt.Tooltip("rate_pct:Q", title="On-time %", format=".0f"),
+                     alt.Tooltip("median_days_to_close:Q", title="Median days", format=".1f")],
+        ).properties(height=480)
+    )
+    st.markdown("#### On-time rate by neighborhood")
+    st.caption("Each bar is a neighborhood, sorted by on-time rate. Thin-sample neighborhoods are greyed; read their counts, not their rate.")
+    st.altair_chart(bar, width="stretch")
+    st.dataframe(
+        hoods.assign(on_time_pct=(hoods["on_time_rate"]*100).round(0))[
+            ["neighborhood", "cases_total", "cases_closed", "on_time_pct", "median_days_to_close", "open_and_overdue"]]
+        .rename(columns={"neighborhood": "Neighborhood", "cases_total": "Requests", "cases_closed": "Closed",
+                         "on_time_pct": "On-time %", "median_days_to_close": "Median days", "open_and_overdue": "Open & overdue"}),
+        width="stretch", hide_index=True,
+    )
+else:
+    st.info("Neighborhood view. Access rule: this neighborhood's own numbers plus citywide totals only. No other neighborhood is named.")
+    name = st.selectbox("Neighborhood", hoods["neighborhood"].tolist())
+    row = hoods[hoods["neighborhood"] == name].iloc[0]
+
+    a, b, c = st.columns(3)
+    a.metric("On-time rate", f"{row['on_time_rate']*100:.0f}%")
+    b.metric("Requests", f"{int(row['cases_total']):,}")
+    c.metric("Median days to close", f"{row['median_days_to_close']:.1f}" if pd.notna(row['median_days_to_close']) else "n/a")
+    if row["is_small"]:
+        st.warning(f"Only {int(row['cases_total']):,} requests here, so read the count ({int(row['on_time_count'])} on time), not the rate.")
+
+    comp = pd.DataFrame({"who": [name, "Citywide"],
+                         "value": [row["on_time_rate"]*100, float(metric["on_time_rate_weighted"])*100]})
+    chart = (alt.Chart(comp).mark_bar(cornerRadiusEnd=4, height=28).encode(
+        x=alt.X("value:Q", title="On-time rate (%)", scale=alt.Scale(domain=[0, 100])),
+        y=alt.Y("who:N", title=None, sort=None),
+        color=alt.Color("who:N", scale=alt.Scale(domain=[name, "Citywide"], range=[BLUE, GRAY]), legend=None),
+        tooltip=[alt.Tooltip("who:N", title=""), alt.Tooltip("value:Q", title="%", format=".0f")],
+    ).properties(height=110))
+    labels = chart.mark_text(align="left", dx=6, color="#374151").encode(text=alt.Text("value:Q", format=".0f"))
+    st.altair_chart(chart + labels, width="stretch")
+
+    st.markdown("#### Ask the 311 coach")
+    st.caption("It answers only for this neighborhood and citywide. Ask it about another neighborhood and it will decline.")
+    q = st.text_input("Question", "What is our 311 on-time rate?")
+    if q:
+        ans = answer(Scope(name), q)
+        (st.warning if ans.refused else st.success)(ans.text)

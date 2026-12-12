@@ -1,0 +1,7 @@
+boston_311_pulse:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('BOSTON_311_DB', '../boston_311.duckdb') }}"
+      threads: 4

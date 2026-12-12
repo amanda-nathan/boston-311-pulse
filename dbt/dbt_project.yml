@@ -1,0 +1,16 @@
+name: boston_311_pulse
+version: "0.1.0"
+config-version: 2
+profile: boston_311_pulse
+
+model-paths: ["models"]
+test-paths: ["tests"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+models:
+  boston_311_pulse:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table

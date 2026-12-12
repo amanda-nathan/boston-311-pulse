@@ -1,0 +1,18 @@
+version: 2
+
+models:
+  - name: fct_neighborhood_responsiveness
+    description: One row per neighborhood with case counts, on-time rate, and median days to close.
+    columns:
+      - name: neighborhood
+        tests: [unique, not_null]
+      - name: cases_total
+        tests: [not_null]
+
+  - name: mrt_citywide_responsiveness
+    description: The single citywide on-time metric (case-weighted), with the naive contrast and a data-trust check.
+    columns:
+      - name: on_time_rate_weighted
+        tests: [not_null]
+      - name: cases_total
+        tests: [not_null]
