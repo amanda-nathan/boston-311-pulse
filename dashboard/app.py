@@ -294,6 +294,20 @@ elif view == "My neighborhood":
             ans = answer(Scope(name), q)
         (st.warning if ans.refused else st.success)(ans.text)
 
+    with st.expander("About this assistant, and how it could be better"):
+        st.markdown(
+            "**What it does:** answers a fixed set of questions about this neighborhood and citywide, the "
+            "on-time rate, the number of requests, the time to close, and the snow-vs-clear comparison, "
+            "reading every number from the tested data. It phrases answers; it never computes or guesses a "
+            "figure, and it declines other neighborhoods and anything outside 311.\n\n"
+            "**Limits:** this is a demo, not a finished product. In the free cloud mode it matches on "
+            "keywords, so unusual phrasings may not be understood, and it only knows the handful of question "
+            "types above. It has no memory of previous questions.\n\n"
+            "**To make it better:** turn on a model for free-form understanding (a free local model, or your "
+            "own Claude key in the sidebar), add more question types backed by tested metrics, and grow the "
+            "known-answer evaluation set that guards it so new answers stay correct before anyone sees them."
+        )
+
 else:  # Trends & types
     st.info("Citywide trends over time and by kind of request. Thin-volume types are greyed; read their count, not their rate.")
 
