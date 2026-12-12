@@ -88,16 +88,29 @@ def answer(scope: Scope, question: str) -> Answer:
             data={"median_days_to_close": n.median_days_to_close},
         )
 
-    # Default: on-time rate, with the small-count caveat.
-    if n.is_small:
+    # On-time / performance intent. Only answer the rate when the question actually asks about it.
+    rate_words = ("on time", "on-time", "ontime", "sla", "rate", "perform", "how are we",
+                  "how's", "how is", "doing", "served", "overdue", "late", "on track")
+    if any(w in q for w in rate_words):
+        if n.is_small:
+            return Answer(
+                f"{n.neighborhood} had only {n.cases_total:,} requests, so I'll give the count, not a firm rate: "
+                f"{n.on_time_count:,} of {n.cases_total:,} were on time. Treat that as a small sample.",
+                data={"is_small": True, "on_time_count": n.on_time_count, "cases_total": n.cases_total},
+            )
         return Answer(
-            f"{n.neighborhood} had only {n.cases_total:,} requests, so I'll give the count, not a firm rate: "
-            f"{n.on_time_count:,} of {n.cases_total:,} were on time. Treat that as a small sample.",
-            data={"is_small": True, "on_time_count": n.on_time_count, "cases_total": n.cases_total},
+            f"{n.neighborhood}'s 311 on-time rate is {_pct(n.on_time_rate)} "
+            f"({n.on_time_count:,} of {n.cases_total:,} requests), median close about {n.median_days_to_close:.1f} days.",
+            data={"on_time_rate": n.on_time_rate, "on_time_count": n.on_time_count,
+                  "cases_total": n.cases_total, "median_days_to_close": n.median_days_to_close},
         )
+
+    # Out of scope: decline instead of answering a different question than was asked.
+    bikeish = any(w in q for w in ("bike", "bicycle", "cyclist", "crash", "collision"))
+    extra = (" This dataset is 311 service requests only, so it has no bike or crash data."
+             if bikeish else "")
     return Answer(
-        f"{n.neighborhood}'s 311 on-time rate is {_pct(n.on_time_rate)} "
-        f"({n.on_time_count:,} of {n.cases_total:,} requests), median close about {n.median_days_to_close:.1f} days.",
-        data={"on_time_rate": n.on_time_rate, "on_time_count": n.on_time_count,
-              "cases_total": n.cases_total, "median_days_to_close": n.median_days_to_close},
+        f"I can only answer about 311 service-request responsiveness for {n.neighborhood} or citywide: "
+        f"the on-time rate, how many requests there were, and how long they take to close.{extra}",
+        data={"out_of_scope": True}, refused=True,
     )
