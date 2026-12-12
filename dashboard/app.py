@@ -21,7 +21,7 @@ import urllib.request  # noqa: E402
 import pydeck as pdk  # noqa: E402
 from assistant import Scope, answer, answer_smart  # noqa: E402
 from assistant.db import DB_PATH  # noqa: E402
-from pipeline.refresh import ensure_warehouse  # noqa: E402
+from pipeline.refresh import build_warehouse, raw_present  # noqa: E402
 
 # ColorBrewer "Blues" (sequential, colorblind-safe): light = lower on-time, dark = higher.
 _BLUES = [(222, 235, 247), (198, 219, 239), (158, 202, 225), (107, 174, 214),
@@ -90,15 +90,18 @@ def _warehouse_current() -> bool:
 if st.sidebar.button("Refresh data now"):
     with st.spinner("Pulling fresh 311 + weather and rebuilding..."):
         try:
-            ensure_warehouse(force=True)
+            build_warehouse(ingest=True)
             load.clear()
         except Exception as e:
             st.sidebar.error(f"Refresh failed: {e}")
 
 if not _warehouse_current():
-    with st.spinner("Building the warehouse from live data (about a minute)..."):
+    # Cold start: if a data snapshot is committed, build from it (fast). Only pull live if no snapshot.
+    fast = raw_present()
+    msg = "Preparing the dashboard (a few seconds)..." if fast else "Pulling live data and building (about a minute)..."
+    with st.spinner(msg):
         try:
-            ensure_warehouse(force=True)
+            build_warehouse(ingest=not fast)
             load.clear()
         except Exception as e:
             st.error(f"Could not build the warehouse automatically: {e}\n\n"
@@ -168,14 +171,34 @@ if view.startswith("All"):
                 f["properties"]["fill"] = [220, 220, 220, 120]
                 f["properties"]["on_time_pct"] = "n/a"
                 f["properties"]["cases_total"] = "n/a"
-        layer = pdk.Layer("GeoJsonLayer", gj, pickable=True, stroked=True, filled=True,
-                          get_fill_color="properties.fill", get_line_color=[255, 255, 255],
-                          line_width_min_pixels=1)
+        layer = pdk.Layer("GeoJsonLayer", gj, id="neighborhoods", pickable=True, auto_highlight=True,
+                          stroked=True, filled=True, get_fill_color="properties.fill",
+                          get_line_color=[255, 255, 255], line_width_min_pixels=1)
         view_state = pdk.ViewState(latitude=42.32, longitude=-71.07, zoom=10.0)
-        st.pydeck_chart(pdk.Deck(
-            layers=[layer], initial_view_state=view_state,
-            map_provider="carto", map_style=pdk.map_styles.CARTO_LIGHT,  # free basemap, no token
-            tooltip={"text": "{name}\nOn-time: {on_time_pct}%\nRequests: {cases_total}"}))
+        event = st.pydeck_chart(
+            pdk.Deck(layers=[layer], initial_view_state=view_state,
+                     map_provider="carto", map_style=pdk.map_styles.CARTO_LIGHT,  # free basemap, no token
+                     tooltip={"text": "{name}\nOn-time: {on_time_pct}%\nRequests: {cases_total}"}),
+            on_select="rerun", selection_mode="single-object")
+        st.caption("Click a neighborhood to see its numbers below. Click empty space on the map to clear.")
+
+        picked = None
+        try:
+            objs = event.selection["objects"].get("neighborhoods", [])
+            if objs:
+                picked = objs[0].get("properties", objs[0])
+        except Exception:
+            picked = None
+        if picked and picked.get("on_time_pct") not in (None, "n/a"):
+            nm, otp, ct = picked.get("name"), picked.get("on_time_pct"), picked.get("cases_total")
+            md = next((r.median_days_to_close for r in mapdata.itertuples() if r.map_area == nm), None)
+            st.markdown(f"**{nm}**")
+            m1, m2, m3 = st.columns(3)
+            m1.metric("On-time rate", f"{otp}%")
+            m2.metric("Requests", f"{int(ct):,}" if isinstance(ct, (int, float)) else str(ct))
+            m3.metric("Median days to close", f"{md:.1f}" if md is not None else "n/a")
+        elif picked:
+            st.info(f"{picked.get('name')} has no matched 311 data in this file.")
     except Exception as e:
         st.caption(f"(Map unavailable right now: {e})")
     plot = hoods.copy()
