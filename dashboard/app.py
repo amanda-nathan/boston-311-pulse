@@ -191,7 +191,9 @@ _H_ONTIME = "On time = the city closed the request by its own service-level targ
 _H_WEIGHTED = "Case-weighted: every request counts once, so busy neighborhoods carry their true weight. The honest citywide figure."
 _H_NAIVE = "A plain average of each neighborhood's rate, which lets a quiet neighborhood count as much as a busy one. Shown only for contrast; do not quote it."
 _H_REQUESTS = "A 311 service request: a report from a resident or city worker (pothole, missed trash, graffiti, streetlight, etc.)."
-_H_MEDIAN = "Median days to close: half of the closed requests took less time than this, half took more. Only counts requests that are closed."
+_H_MEDIAN = ("Median days to close: half of the closed requests took less time than this, half took more. "
+             "Volume does not distort it (it is just the middle value), but it reflects the mix of request "
+             "types a neighborhood reports, and it only counts closed cases, so pair it with Open & overdue.")
 
 c1.metric("Case-weighted (use this)", f"{metric['on_time_rate_weighted']*100:.0f}%", help=_H_WEIGHTED)
 c2.metric("Plain average of neighborhoods", f"{metric['on_time_rate_naive']*100:.0f}%", help=_H_NAIVE)
@@ -290,7 +292,9 @@ if view.startswith("All"):
         "Median days to close": ("median_days_to_close", False, ".1f"),
         "Open & overdue": ("open_and_overdue", False, ","),
     }
-    mlabel = st.selectbox("Rank bars by", list(_metric_opts), key="bar_metric")
+    mlabel = st.selectbox("Rank bars by", list(_metric_opts), key="bar_metric",
+                          help="All 24 neighborhoods are always shown; the bars just re-sort by the metric "
+                               "you pick, so a given neighborhood moves up or down the list.")
     mcol, is_pct, mfmt = _metric_opts[mlabel]
     plot["metric_val"] = plot[mcol] * (100 if is_pct else 1)
     if is_pct:
