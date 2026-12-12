@@ -75,9 +75,12 @@ def _ollama_json(prompt: str, model: str, host: str) -> str:
 
 
 def route(question: str, own_neighborhood: str, neighborhoods: list[str],
-          provider: str = "ollama", model: str | None = None) -> dict | None:
+          provider: str = "ollama", model: str | None = None, api_key: str | None = None) -> dict | None:
     """Classify a question into an intent (and a target neighborhood, if another one). Returns None on any
-    failure so the caller can fall back to keyword routing. The model never returns a statistic."""
+    failure so the caller can fall back to keyword routing. The model never returns a statistic.
+
+    `api_key` lets a caller (e.g. a visitor pasting their own key) supply the Claude key per request instead
+    of relying on the server's environment; it is used only for this call and never stored."""
     prompt = (f"User's neighborhood: {own_neighborhood}\nKnown neighborhoods: {neighborhoods}\n"
               f"Question: {question}")
     allowed = {"on_time_rate", "volume", "speed", "citywide", "weather", "help", "out_of_scope"}
@@ -86,10 +89,11 @@ def route(question: str, own_neighborhood: str, neighborhoods: list[str],
             raw = _ollama_json(prompt, model or os.environ.get("OLLAMA_MODEL", "llama3.2:3b"),
                                os.environ.get("OLLAMA_HOST", "http://localhost:11434"))
         elif provider == "anthropic":
-            if not os.environ.get("ANTHROPIC_API_KEY"):
+            key = api_key or os.environ.get("ANTHROPIC_API_KEY")
+            if not key:
                 return None
             import anthropic
-            client = anthropic.Anthropic()
+            client = anthropic.Anthropic(api_key=key)
             resp = client.messages.create(
                 model=model or os.environ.get("BOSTON_311_MODEL", "claude-opus-4-8"),
                 max_tokens=200, system=ROUTER_SYSTEM, messages=[{"role": "user", "content": prompt}])

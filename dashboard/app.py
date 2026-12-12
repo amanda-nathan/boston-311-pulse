@@ -81,6 +81,10 @@ if len(trend):
 view = st.sidebar.radio("View", ["All neighborhoods", "My neighborhood", "Trends & types"])
 nbhd = st.sidebar.selectbox("Neighborhood (type to search)", sorted(hoods["neighborhood"].tolist()))
 st.sidebar.markdown("[View the code on GitHub](https://github.com/amanda-nathan/boston-311-pulse)")
+user_key = st.sidebar.text_input(
+    "Your Claude API key (optional)", type="password",
+    help="Paste your own Anthropic key to let the coach understand free-form questions via Claude. "
+         "It is used only for your session, never stored or logged. Leave blank to use the free keyword coach.")
 
 with st.sidebar.expander("About / how this works"):
     _mode = {"ollama": "a free local AI model", "anthropic": "Claude",
@@ -161,15 +165,20 @@ elif view == "My neighborhood":
     st.altair_chart(chart + labels, width="stretch")
 
     st.markdown("#### Ask the 311 coach")
-    prov = coach_provider()
+    prov = "anthropic" if user_key else coach_provider()
     mode = {"ollama": "understood by a free local model",
-            "anthropic": "understood by Claude",
+            "anthropic": "understood by Claude" + (" (your key)" if user_key else ""),
             "none": "keyword matching"}[prov]
     st.caption(f"It answers only for this neighborhood and citywide, and declines other neighborhoods. "
                f"Question understanding: {mode}. Every number comes from the tested data.")
     q = st.text_input("Question", "What is our 311 on-time rate?")
     if q:
-        ans = answer_smart(Scope(name), q, provider=prov) if prov != "none" else answer(Scope(name), q)
+        if prov == "anthropic":
+            ans = answer_smart(Scope(name), q, provider="anthropic", api_key=user_key or None)
+        elif prov != "none":
+            ans = answer_smart(Scope(name), q, provider=prov)
+        else:
+            ans = answer(Scope(name), q)
         (st.warning if ans.refused else st.success)(ans.text)
 
 else:  # Trends & types
