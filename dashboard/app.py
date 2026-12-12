@@ -80,6 +80,21 @@ if len(trend):
 
 view = st.sidebar.radio("View", ["All neighborhoods", "My neighborhood", "Trends & types"])
 
+with st.sidebar.expander("About / how this works"):
+    _mode = {"ollama": "a free local AI model", "anthropic": "Claude",
+             "none": "keyword matching (no AI model on this free host)"}[coach_provider()]
+    st.markdown(
+        "**Data (public, no key):** live Boston 311 service requests (data.boston.gov) and daily weather "
+        "(Open-Meteo), joined by date. Pulled fresh and rebuilt on load.\n\n"
+        "**Pipeline:** the data is modeled with dbt, where each number (like the on-time rate) is defined "
+        "once and tested, then served here. The charts and the coach all read from those tested tables.\n\n"
+        "**The coach:** it only answers from the tested numbers, so it cannot invent a figure, and it only "
+        "speaks for the chosen neighborhood plus citywide totals. It never reports another neighborhood.\n\n"
+        f"**Question understanding right now:** {_mode}. On a laptop it can use a free local model; in the "
+        "cloud, full AI understanding can be turned on with a Claude key. Keen to add it if there's interest.\n\n"
+        "*Independent project, not affiliated with the City of Boston.*"
+    )
+
 st.subheader("Citywide on-time rate")
 c1, c2, c3 = st.columns(3)
 c1.metric("Case-weighted (use this)", f"{metric['on_time_rate_weighted']*100:.0f}%")
