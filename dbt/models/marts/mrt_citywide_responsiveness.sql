@@ -1,5 +1,5 @@
 -- THE HEADLINE METRIC, DEFINED ONCE.
--- The citywide 311 on-time rate the dashboard and coach both read from here, and nowhere else.
+-- The citywide 311 on-time rate the dashboard and assistant both read from here, and nowhere else.
 --
 -- `on_time_rate_weighted` is the honest figure: every case counts once, so busy neighborhoods carry their
 -- true weight. `on_time_rate_naive` is the tempting wrong number, a plain average of neighborhood rates,

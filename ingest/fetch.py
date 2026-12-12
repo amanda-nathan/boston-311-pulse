@@ -11,9 +11,23 @@ import argparse
 import csv
 import json
 import sys
+import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
+
+def _urlopen_retry(req, timeout: int = 120, attempts: int = 4):
+    """Open a URL, retrying on transient network errors (public APIs occasionally time out)."""
+    last = None
+    for i in range(attempts):
+        try:
+            return urllib.request.urlopen(req, timeout=timeout)
+        except Exception as e:  # noqa: BLE001 - retry any transient network failure
+            last = e
+            if i < attempts - 1:
+                time.sleep(2 * (i + 1))
+    raise last
 
 RAW = Path(__file__).resolve().parent.parent / "data" / "raw"
 CKAN = "https://data.boston.gov/api/3/action"
@@ -41,7 +55,7 @@ def datastore_page(resource_id: str, offset: int, limit: int) -> list[dict]:
     })
     url = f"{CKAN}/datastore_search?{params}"
     req = urllib.request.Request(url, headers={"User-Agent": "boston-311-pulse/0.1 (public-data demo)"})
-    with urllib.request.urlopen(req, timeout=120) as r:
+    with _urlopen_retry(req, timeout=120) as r:
         payload = json.load(r)
     if not payload.get("success"):
         raise RuntimeError(f"CKAN error: {payload}")

@@ -11,9 +11,23 @@ import csv
 import datetime as dt
 import json
 import sys
+import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
+
+def urlopen_retry(req, timeout: int = 60, attempts: int = 4):
+    """Open a URL, retrying on transient network errors (public APIs occasionally time out)."""
+    last = None
+    for i in range(attempts):
+        try:
+            return urllib.request.urlopen(req, timeout=timeout)
+        except Exception as e:  # noqa: BLE001 - retry any transient network failure
+            last = e
+            if i < attempts - 1:
+                time.sleep(2 * (i + 1))
+    raise last
 
 RAW = Path(__file__).resolve().parent.parent / "data" / "raw"
 ARCHIVE = "https://archive-api.open-meteo.com/v1/archive"
@@ -33,7 +47,7 @@ def fetch_year(year: int) -> None:
         "timezone": "America/New_York",
     })
     req = urllib.request.Request(f"{ARCHIVE}?{params}", headers={"User-Agent": "boston-311-pulse/0.1"})
-    with urllib.request.urlopen(req, timeout=60) as r:
+    with urlopen_retry(req, timeout=60) as r:
         daily = json.load(r)["daily"]
     RAW.mkdir(parents=True, exist_ok=True)
     out = RAW / "weather.csv"

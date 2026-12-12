@@ -2,7 +2,7 @@
 
 A `Scope` is bound to one neighborhood. Every neighborhood read goes through it and is filtered to that
 neighborhood's own row. Citywide figures come only from the single pre-aggregated metric row, which names
-no neighborhood. So a coach built on this can speak for your neighborhood and the city as a whole, but
+no neighborhood. So a assistant built on this can speak for your neighborhood and the city as a whole, but
 cannot pull another neighborhood's numbers. This is the layer the isolation test checks.
 """
 from __future__ import annotations

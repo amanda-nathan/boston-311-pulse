@@ -1,5 +1,5 @@
 -- One row per neighborhood: how many requests, how many closed, the on-time rate, and the median days to
--- close. `is_small` flags neighborhoods with too few cases to read a rate into, so the dashboard and coach
+-- close. `is_small` flags neighborhoods with too few cases to read a rate into, so the dashboard and assistant
 -- lead with the count, not a fragile percentage.
 {% set small_min = var('small_min', 100) %}
 with r as (select * from {{ ref('stg_requests') }})

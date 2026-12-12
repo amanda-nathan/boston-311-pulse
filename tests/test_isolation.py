@@ -1,4 +1,4 @@
-"""Neighborhood isolation and honesty tests. Proof the coach can't leak one neighborhood's numbers to
+"""Neighborhood isolation and honesty tests. Proof the assistant can't leak one neighborhood's numbers to
 another, run in CI on every push. No API key needed."""
 from __future__ import annotations
 from pathlib import Path
@@ -7,8 +7,8 @@ import duckdb
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from coach import Scope, answer
-from coach.db import DB_PATH
+from assistant import Scope, answer
+from assistant.db import DB_PATH
 
 pytestmark = pytest.mark.skipif(not DB_PATH.exists(), reason="warehouse not built")
 

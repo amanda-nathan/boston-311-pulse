@@ -9,7 +9,7 @@ import sys
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from coach.db import connect  # noqa: E402
+from assistant.db import connect  # noqa: E402
 
 OUT = Path(__file__).resolve().parent / "questions.yaml"
 

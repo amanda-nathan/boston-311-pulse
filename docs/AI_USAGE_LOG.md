@@ -3,9 +3,9 @@
 Where AI is in this project, and how it is kept honest.
 
 ## Where the AI is
-- `coach/answerer.py` is a deterministic controller. It reads only scoped facts and never computes a number
+- `assistant/answerer.py` is a deterministic controller. It reads only scoped facts and never computes a number
   outside the one tested dbt metric.
-- `coach/llm.py` is the model layer. It phrases an answer from the facts it is handed. It gets the scoped
+- `assistant/llm.py` is the model layer. It phrases an answer from the facts it is handed. It gets the scoped
   facts only, never database access, so it cannot see or leak another neighborhood's numbers.
 - Providers: `ollama` (a free local model, default `llama3.2:3b`, nothing leaves the machine), `anthropic`
   (Claude API), or `none` (no model).

@@ -3,7 +3,7 @@
 Run:  streamlit run dashboard/app.py
 
 Staff see every neighborhood, with thin-sample ones flagged. The neighborhood view shows one neighborhood's
-own numbers plus citywide totals only, never naming another neighborhood, mirroring the coach's isolation.
+own numbers plus citywide totals only, never naming another neighborhood, mirroring the assistant's isolation.
 Numbers lead with counts, and the citywide rate is case-weighted, not a plain average.
 """
 from __future__ import annotations
@@ -15,16 +15,36 @@ import pandas as pd
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import json  # noqa: E402
 import os  # noqa: E402
 import urllib.request  # noqa: E402
-from coach import Scope, answer, answer_smart  # noqa: E402
-from coach.db import DB_PATH  # noqa: E402
+import pydeck as pdk  # noqa: E402
+from assistant import Scope, answer, answer_smart  # noqa: E402
+from assistant.db import DB_PATH  # noqa: E402
 from pipeline.refresh import ensure_warehouse  # noqa: E402
+
+# ColorBrewer "Blues" (sequential, colorblind-safe): light = lower on-time, dark = higher.
+_BLUES = [(222, 235, 247), (198, 219, 239), (158, 202, 225), (107, 174, 214),
+          (66, 146, 198), (33, 113, 181), (8, 81, 156), (8, 48, 107)]
+_BOSTON_NEIGHBORHOODS_GEOJSON = ("https://gis.boston.gov/arcgis/rest/services/Basemaps/basemap_IPS/"
+                                 "MapServer/17/query?where=1%3D1&outFields=*&f=geojson")
+
+
+def _blue(rate: float, lo: float, hi: float) -> list:
+    t = 0.0 if hi <= lo else (rate - lo) / (hi - lo)
+    r, g, b = _BLUES[min(len(_BLUES) - 1, int(t * (len(_BLUES) - 1) + 0.5))]
+    return [r, g, b, 190]
+
+
+@st.cache_data(ttl=86400)
+def boston_geojson():
+    with urllib.request.urlopen(_BOSTON_NEIGHBORHOODS_GEOJSON, timeout=60) as r:
+        return json.load(r)
 
 
 @st.cache_data(ttl=300)
-def coach_provider() -> str:
-    """Pick how the coach understands questions: a free local model if Ollama is reachable, else Claude if a
+def assistant_provider() -> str:
+    """Pick how the assistant understands questions: a free local model if Ollama is reachable, else Claude if a
     key is set, else keyword matching. The numbers always come from the tested data regardless."""
     try:
         urllib.request.urlopen("http://localhost:11434/api/tags", timeout=1.5)
@@ -50,8 +70,9 @@ def load():
     types = con.execute("select * from fct_complaint_type order by cases_total desc").df()
     daily = con.execute(
         "select * from fct_daily_311_weather where temp_max_f is not null order by day").df()
+    mapdata = con.execute("select * from fct_map_neighborhood").df()
     con.close()
-    return hoods, metric, trend, types, daily
+    return hoods, metric, trend, types, daily, mapdata
 
 
 if st.sidebar.button("Refresh data now"):
@@ -71,7 +92,7 @@ if not DB_PATH.exists():
                      "You can build it manually: `make all` (or run ingest then `dbt build`).")
             st.stop()
 
-hoods, metric, trend, types, daily = load()
+hoods, metric, trend, types, daily, mapdata = load()
 st.title("Boston 311 Pulse")
 st.caption("Are 311 service requests handled on time, and is every neighborhood served the same? Real City of Boston open data.")
 if len(trend):
@@ -83,18 +104,18 @@ nbhd = st.sidebar.selectbox("Neighborhood (type to search)", sorted(hoods["neigh
 st.sidebar.markdown("[View the code on GitHub](https://github.com/amanda-nathan/boston-311-pulse)")
 user_key = st.sidebar.text_input(
     "Your Claude API key (optional)", type="password",
-    help="Paste your own Anthropic key to let the coach understand free-form questions via Claude. "
-         "It is used only for your session, never stored or logged. Leave blank to use the free keyword coach.")
+    help="Paste your own Anthropic key to let the assistant understand free-form questions via Claude. "
+         "It is used only for your session, never stored or logged. Leave blank to use the free keyword assistant.")
 
 with st.sidebar.expander("About / how this works"):
     _mode = {"ollama": "a free local AI model", "anthropic": "Claude",
-             "none": "keyword matching (no AI model on this free host)"}[coach_provider()]
+             "none": "keyword matching (no AI model on this free host)"}[assistant_provider()]
     st.markdown(
         "**Data (public, no key):** live Boston 311 service requests (data.boston.gov) and daily weather "
         "(Open-Meteo), joined by date. Pulled fresh and rebuilt on load.\n\n"
         "**Pipeline:** the data is modeled with dbt, where each number (like the on-time rate) is defined "
-        "once and tested, then served here. The charts and the coach all read from those tested tables.\n\n"
-        "**The coach:** it only answers from the tested numbers, so it cannot invent a figure, and it only "
+        "once and tested, then served here. The charts and the assistant all read from those tested tables.\n\n"
+        "**The assistant:** it only answers from the tested numbers, so it cannot invent a figure, and it only "
         "speaks for the chosen neighborhood plus citywide totals. It never reports another neighborhood.\n\n"
         f"**Question understanding right now:** {_mode}. On a laptop it can use a free local model; in the "
         "cloud, full AI understanding can be turned on with a Claude key. Keen to add it if there's interest.\n\n"
@@ -115,6 +136,33 @@ st.divider()
 
 if view.startswith("All"):
     st.info("Every neighborhood, ranked by on-time rate. Thin-sample neighborhoods are flagged, not hidden.")
+
+    st.markdown("#### Map: on-time rate by neighborhood")
+    st.caption("Darker blue = higher on-time rate. Boundaries from the City of Boston; grey areas have no matched 311 label.")
+    try:
+        gj = boston_geojson()
+        rates = {r.map_area: r for r in mapdata.itertuples()}
+        vals = [r.on_time_rate for r in rates.values()]
+        lo, hi = (min(vals), max(vals)) if vals else (0, 1)
+        for f in gj["features"]:
+            nm = f["properties"].get("name")
+            m = rates.get(nm)
+            if m is not None:
+                f["properties"]["fill"] = _blue(m.on_time_rate, lo, hi)
+                f["properties"]["on_time_pct"] = round(m.on_time_rate * 100)
+                f["properties"]["cases_total"] = int(m.cases_total)
+            else:
+                f["properties"]["fill"] = [220, 220, 220, 120]
+                f["properties"]["on_time_pct"] = "n/a"
+                f["properties"]["cases_total"] = "n/a"
+        layer = pdk.Layer("GeoJsonLayer", gj, pickable=True, stroked=True, filled=True,
+                          get_fill_color="properties.fill", get_line_color=[255, 255, 255],
+                          line_width_min_pixels=1)
+        view_state = pdk.ViewState(latitude=42.32, longitude=-71.07, zoom=10.2)
+        st.pydeck_chart(pdk.Deck(layers=[layer], initial_view_state=view_state, map_style=None,
+                        tooltip={"text": "{name}\nOn-time: {on_time_pct}%\nRequests: {cases_total}"}))
+    except Exception as e:
+        st.caption(f"(Map unavailable right now: {e})")
     plot = hoods.copy()
     plot["group"] = plot["is_small"].map({True: "Few requests (thin)", False: "Reported"})
     plot["rate_pct"] = (plot["on_time_rate"] * 100).round(0)
@@ -141,7 +189,7 @@ if view.startswith("All"):
         width="stretch", hide_index=True,
     )
 elif view == "My neighborhood":
-    st.info("One neighborhood at a time. The coach below uses only this neighborhood's rows plus citywide totals and declines other neighborhoods, the data-isolation pattern you'd use for partner-facing data.")
+    st.info("One neighborhood at a time. The assistant below uses only this neighborhood's rows plus citywide totals and declines other neighborhoods, the data-isolation pattern you'd use for partner-facing data.")
     name = nbhd  # chosen in the left sidebar
     st.caption(f"Showing {name}. Change it with the Neighborhood search in the left sidebar.")
     row = hoods[hoods["neighborhood"] == name].iloc[0]
@@ -164,8 +212,8 @@ elif view == "My neighborhood":
     labels = chart.mark_text(align="left", dx=6, color="#374151").encode(text=alt.Text("value:Q", format=".0f"))
     st.altair_chart(chart + labels, width="stretch")
 
-    st.markdown("#### Ask the 311 coach")
-    prov = "anthropic" if user_key else coach_provider()
+    st.markdown("#### Ask the 311 assistant")
+    prov = "anthropic" if user_key else assistant_provider()
     mode = {"ollama": "understood by a free local model",
             "anthropic": "understood by Claude" + (" (your key)" if user_key else ""),
             "none": "keyword matching"}[prov]

@@ -37,7 +37,7 @@ jobs:
         run: |
           dbt build --vars "{raw_dir: ${{ github.workspace }}/data/raw}"
 
-      - name: Known-answer eval (the 311 coach)
+      - name: Known-answer eval (the 311 assistant)
         run: |
           python eval/build_questions.py
           python eval/run_eval.py

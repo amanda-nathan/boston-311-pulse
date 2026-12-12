@@ -28,8 +28,8 @@ That is it. The public URL it gives you is shareable.
 - **Idle sleep:** free Community Cloud apps sleep after a period of no visitors and wake on the next visit
   (the wake can take a few seconds, plus a rebuild if the data went stale).
 - **No secrets needed:** everything runs on public data with no API key.
-- **How the coach understands questions on Community Cloud:** the free local model (Ollama) only runs on your
-  own machine, so in the cloud the coach uses **keyword matching by default** (free, handles the common
+- **How the assistant understands questions on Community Cloud:** the free local model (Ollama) only runs on your
+  own machine, so in the cloud the assistant uses **keyword matching by default** (free, handles the common
   phrasings and declines the rest). To get full free-form understanding in the cloud, add `ANTHROPIC_API_KEY`
   in the app's **Settings → Secrets**, and it will route questions through Claude (a fraction of a cent each).
   Either way, every number still comes from the tested dbt marts, so the model can't invent one.

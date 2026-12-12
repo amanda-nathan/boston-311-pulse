@@ -34,3 +34,9 @@ models:
     columns:
       - name: day
         tests: [unique, not_null]
+
+  - name: fct_map_neighborhood
+    description: 311 responsiveness aggregated to City of Boston neighborhood-boundary names, for the map.
+    columns:
+      - name: map_area
+        tests: [unique, not_null]

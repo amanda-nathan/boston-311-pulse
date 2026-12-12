@@ -1,4 +1,4 @@
-"""Replay the known-answer eval against the 311 coach and report a pass rate.
+"""Replay the known-answer eval against the 311 assistant and report a pass rate.
 
 Two modes:
   --provider none    (default) grades the deterministic answer's structured data. Free, no model, runs in CI.
@@ -20,8 +20,8 @@ import sys
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from coach import Scope, answer  # noqa: E402
-from coach import llm  # noqa: E402
+from assistant import Scope, answer  # noqa: E402
+from assistant import llm  # noqa: E402
 
 QUESTIONS = Path(__file__).resolve().parent / "questions.yaml"
 

@@ -1,10 +1,10 @@
-"""The 311 coach.
+"""The 311 assistant.
 
 Two ways in, same guarantees:
   - answer()        keyword routing. Deterministic, no model, used by the eval and CI.
   - answer_smart()  the LLM reads the question and picks the intent (so free-form phrasings work), then the
                     SAME fact builders answer it. The model chooses WHAT to look up; it never supplies a
-                    number. Numbers always come from the Scope (the tested dbt marts), so the coach cannot
+                    number. Numbers always come from the Scope (the tested dbt marts), so the assistant cannot
                     invent or leak one. Falls back to keyword routing if the model is unavailable.
 
 Both honor row-level isolation: a question about another neighborhood is declined.

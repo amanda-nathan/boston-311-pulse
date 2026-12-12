@@ -6,10 +6,10 @@
 
 Boston 311 Pulse takes the City of Boston's live 311 service-request data, joins it to daily weather,
 defines one trustworthy responsiveness metric in tested SQL, shows it across three views (all neighborhoods,
-one neighborhood, trends and types), and puts a coach on top that answers only for the chosen neighborhood
+one neighborhood, trends and types), and puts a assistant on top that answers only for the chosen neighborhood
 plus citywide totals, proven by a known-answer eval and a neighborhood-isolation test in CI.
 
-The coach understands questions with a free local model on a laptop, or Claude in the cloud, and falls back
+The assistant understands questions with a free local model on a laptop, or Claude in the cloud, and falls back
 to keyword matching; either way every number comes from the tested data, so it phrases but never computes a
 figure. It handles on-time rate, volume, speed, citywide, and weather questions, and declines the rest.
 
@@ -36,11 +36,11 @@ the published open, close, and SLA dates. Mismatches are counted and surfaced, n
 ## Why these numbers are built to be trusted
 
 - **The metric is defined once** (`dbt/models/marts/mrt_citywide_responsiveness.sql`) and everything reads
-  from there: the dashboard, the coach, the eval.
+  from there: the dashboard, the assistant, the eval.
 - **Thin samples are flagged, not hidden.** A neighborhood with few requests leads with its count, never a
   confident percentage; a dbt test keeps rates in the valid 0 to 1 range, and another rejects any case that
   closed before it opened.
-- **Neighborhood isolation is enforced in one place** (`coach/scope.py`). The coach for one neighborhood
+- **Neighborhood isolation is enforced in one place** (`assistant/scope.py`). The assistant for one neighborhood
   cannot read another's row; ask it about a neighbor and it declines. `tests/test_isolation.py` proves it.
 
 ## The data (public, free, daily)
@@ -70,7 +70,7 @@ Built to run **free and locally**, each layer standing in for a managed tool:
 | Warehouse | DuckDB (`boston_311.duckdb`) | Snowflake |
 | Transform + tests | **dbt Core** (`dbt/`) | dbt Cloud / Snowflake |
 | BI / dashboards | Streamlit (`dashboard/app.py`) | Omni |
-| AI assistant | `coach/` (deterministic; optional Claude phrasing) | Claude |
+| AI assistant | `assistant/` (deterministic; optional Claude phrasing) | Claude |
 | Eval + isolation + schedule | GitHub Actions (`.github/workflows/ci.yml`) | — |
 
 ## Run it
@@ -79,7 +79,7 @@ Built to run **free and locally**, each layer standing in for a managed tool:
 make setup      # venv + dependencies
 make ingest     # pull fresh Boston 311 data
 make build      # dbt build: models + tests
-make eval       # known-answer eval of the coach
+make eval       # known-answer eval of the assistant
 make test       # neighborhood isolation tests
 make dashboard  # open the Streamlit dashboard
 ```
