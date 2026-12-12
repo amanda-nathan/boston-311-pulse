@@ -49,6 +49,20 @@ def answer(scope: Scope, question: str) -> Answer:
     if n is None:
         return Answer(f"I don't have 311 data for {scope.neighborhood}.", refused=True)
 
+    # Help: what can this coach answer?
+    help_words = ("what can i ask", "what can you", "what do you", "what should i ask", "help",
+                  "examples", "example question", "how do i use", "what can i do", "options", "capabilities")
+    if any(w in q for w in help_words):
+        return Answer(
+            f"I answer questions about 311 service requests for {n.neighborhood}, or citywide. Try:\n"
+            f"- What is our on-time rate?\n"
+            f"- How many requests did we have?\n"
+            f"- How long do requests take to close?\n"
+            f"- What is the citywide on-time rate?\n"
+            f"I only cover 311 responsiveness, and I won't report another neighborhood's numbers.",
+            data={"help": True},
+        )
+
     # Citywide question (checked before the isolation guard so "how is the city doing" is not mistaken
     # for a question about a neighborhood).
     if any(w in q for w in ("citywide", "city wide", "the city", "overall", "all neighborhoods", "across boston", "whole city")):
@@ -111,6 +125,7 @@ def answer(scope: Scope, question: str) -> Answer:
              if bikeish else "")
     return Answer(
         f"I can only answer about 311 service-request responsiveness for {n.neighborhood} or citywide: "
-        f"the on-time rate, how many requests there were, and how long they take to close.{extra}",
+        f"the on-time rate, how many requests there were, and how long they take to close.{extra} "
+        f"Ask \"what can I ask?\" to see examples.",
         data={"out_of_scope": True}, refused=True,
     )
