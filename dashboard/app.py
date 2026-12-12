@@ -82,6 +82,8 @@ def _warehouse_current() -> bool:
         con = duckdb.connect(str(DB_PATH), read_only=True)
         for t in ("mrt_citywide_responsiveness", "fct_map_neighborhood", "fct_daily_311_weather"):
             con.execute(f"select 1 from {t} limit 1")
+        # Probe columns the app relies on, so a schema change (not just a missing table) forces a rebuild.
+        con.execute("select map_area from fct_neighborhood_responsiveness limit 1")
         con.close()
         return True
     except Exception:
