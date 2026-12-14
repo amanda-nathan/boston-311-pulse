@@ -245,9 +245,18 @@ if _picked_name != st.session_state.get("_last_map_pick"):
         _m = hoods[hoods["map_area"] == _picked_name].sort_values("cases_total", ascending=False)
         if not _m.empty:
             st.session_state["nbhd_select"] = _m.iloc[0]["neighborhood"]
+            st.session_state["_nbhd_chosen"] = True
+
+
+def _picked_in_sidebar() -> None:
+    # A pick in the sidebar wins over an earlier map click, and highlights that neighborhood on page 1 too.
+    st.session_state["_nbhd_chosen"] = True
+    st.session_state.pop("nbhd_map", None)
+    st.session_state["_last_map_pick"] = None
+
 
 nbhd = st.sidebar.selectbox("Neighborhood (type to search)", sorted(hoods["neighborhood"].tolist()),
-                            key="nbhd_select")
+                            key="nbhd_select", on_change=_picked_in_sidebar)
 st.sidebar.markdown("[View the code on GitHub](https://github.com/amanda-nathan/boston-311-pulse)")
 st.sidebar.markdown("**AI for understanding questions**")
 ai_mode = st.sidebar.selectbox(
@@ -326,8 +335,12 @@ with st.expander("What do these terms mean?"):
 st.divider()
 
 if view.startswith("All"):
-    st.info("Every neighborhood, ranked by on-time rate. Thin-sample neighborhoods are flagged, not hidden.")
-    sel_area = None  # the neighborhood clicked on the map, if any
+    st.info("Every neighborhood, ranked by on-time rate. Pick a neighborhood in the left panel, or click one on "
+            "the map, to highlight it everywhere on this page.")
+    # The chosen neighborhood (sidebar pick or map click, kept in step above), or None to show all evenly.
+    active = nbhd if st.session_state.get("_nbhd_chosen") else None
+    _row = hoods[hoods["neighborhood"] == active].iloc[0] if active in set(hoods["neighborhood"]) else None
+    sel_area = _row["map_area"] if _row is not None and pd.notna(_row["map_area"]) else None
 
     st.markdown("#### Map: on-time rate by neighborhood")
     st.caption("Darker blue = higher on-time rate. Only the City of Boston runs this 311 system, so only Boston neighborhoods are shaded; surrounding towns appear on the basemap for context only. Grey areas have no matched 311 label.")
@@ -339,6 +352,8 @@ if view.startswith("All"):
         for f in gj["features"]:
             nm = f["properties"].get("name")
             m = rates.get(nm)
+            f["properties"]["line"] = [217, 119, 6] if nm == sel_area else [255, 255, 255]
+            f["properties"]["lw"] = 4 if nm == sel_area else 1
             if m is not None:
                 f["properties"]["fill"] = _blue(m.on_time_rate, lo, hi)
                 f["properties"]["on_time_pct"] = round(m.on_time_rate * 100)
@@ -349,7 +364,8 @@ if view.startswith("All"):
                 f["properties"]["cases_total"] = "n/a"
         layer = pdk.Layer("GeoJsonLayer", gj, id="neighborhoods", pickable=True, auto_highlight=True,
                           stroked=True, filled=True, get_fill_color="properties.fill",
-                          get_line_color=[255, 255, 255], line_width_min_pixels=1)
+                          get_line_color="properties.line", get_line_width="properties.lw",
+                          line_width_units="pixels")
         view_state = pdk.ViewState(latitude=42.32, longitude=-71.07, zoom=10.0)
         event = st.pydeck_chart(
             pdk.Deck(layers=[layer], initial_view_state=view_state,
@@ -358,6 +374,7 @@ if view.startswith("All"):
             on_select="rerun", selection_mode="single-object", key="nbhd_map")
         if st.button("Show all / reset selection"):
             st.session_state.pop("nbhd_map", None)
+            st.session_state["_nbhd_chosen"] = False
             st.rerun()
 
         # Color legend: the blue gradient with the actual on-time-rate endpoints.
@@ -370,7 +387,8 @@ if view.startswith("All"):
             f'background:linear-gradient(to right,{stops});border:1px solid #ddd;"></div>'
             f'<span>{hi*100:.0f}%</span></div>',
             unsafe_allow_html=True)
-        st.caption("Click a neighborhood for its details below; use Show all / reset to clear. The ranked list and table below always show every neighborhood.")
+        st.caption("Click a neighborhood (or pick one in the left panel) for its details below; use Show all / "
+                   "reset to clear. The ranked list and table below always show every neighborhood.")
 
         picked = None
         try:
@@ -379,19 +397,17 @@ if view.startswith("All"):
                 picked = objs[0].get("properties", objs[0])
         except Exception:
             picked = None
-        if picked and picked.get("on_time_pct") not in (None, "n/a"):
-            nm, otp, ct = picked.get("name"), picked.get("on_time_pct"), picked.get("cases_total")
-            md = next((r.median_days_to_close for r in mapdata.itertuples() if r.map_area == nm), None)
-            st.markdown(f"**{nm}**")
-            m1, m2, m3 = st.columns(3)
-            m1.metric("On-time rate", f"{otp}%", help=_H_ONTIME)
-            m2.metric("Requests", f"{int(ct):,}" if isinstance(ct, (int, float)) else str(ct), help=_H_REQUESTS)
-            m3.metric("Median days to close", f"{md:.1f}" if md is not None else "n/a", help=_H_MEDIAN)
-        elif picked:
+        if picked and picked.get("on_time_pct") in (None, "n/a"):
             st.info(f"{picked.get('name')} has no matched 311 data in this file.")
-        sel_area = picked.get("name") if picked else None
     except Exception as e:
         st.caption(f"(Map unavailable right now: {e})")
+    if _row is not None:
+        st.markdown(f"**{active}**")
+        m1, m2, m3 = st.columns(3)
+        m1.metric("On-time rate", f"{_row['on_time_rate']*100:.0f}%", help=_H_ONTIME)
+        m2.metric("Requests", f"{int(_row['cases_total']):,}", help=_H_REQUESTS)
+        m3.metric("Median days to close", f"{_row['median_days_to_close']:.1f}"
+                  if pd.notna(_row["median_days_to_close"]) else "n/a", help=_H_MEDIAN)
     plot = hoods.copy()
     _metric_opts = {
         "On-time rate (%)": ("on_time_rate", True, ".0f"),
