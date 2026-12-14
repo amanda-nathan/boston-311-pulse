@@ -71,7 +71,7 @@ models:
         tests: [unique, not_null]
 
   - name: fct_reports_by_neighborhood
-    description: What gets reported most per neighborhood, new-system categories, since July 2026.
+    description: What gets reported per neighborhood, month and system, in each system's categories.
     columns:
       - name: neighborhood
         tests: [not_null]
@@ -86,7 +86,7 @@ models:
         tests: [unique, not_null]
 
   - name: fct_closure_outcomes
-    description: How each neighborhood's closed cases were actually closed, read from the closure notes.
+    description: How each neighborhood's closed cases were actually closed, by month, read from the closure notes.
     columns:
       - name: neighborhood
-        tests: [unique, not_null]
+        tests: [not_null]

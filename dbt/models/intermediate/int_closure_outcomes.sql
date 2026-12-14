@@ -5,6 +5,7 @@ select
     case_id,
     system,
     neighborhood,
+    date_trunc('month', opened_at) as month,
     request_type,
     closure_outcome,
     closure_note,

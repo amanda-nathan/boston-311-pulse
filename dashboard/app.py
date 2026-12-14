@@ -90,7 +90,7 @@ def load_more():
         "by_system": con.execute("select * from fct_monthly_by_system order by month").df(),
         "opened_by": con.execute("select * from fct_old_system_opened_by order by cases desc").df(),
         "reports": con.execute("select * from fct_reports_by_neighborhood").df(),
-        "bike": con.execute("select * from fct_bike_requests order by cases_total desc").df(),
+        "bike": con.execute("select * from fct_bike_requests").df(),
         "closures": con.execute("select * from fct_closure_outcomes").df(),
     }
     con.close()
@@ -635,39 +635,65 @@ elif view == "Trends & types":
                    f"{snow:,.0f} requests a day versus {clear:,.0f} on clear days.")
 
 else:  # What gets reported
-    rep = more["reports"]
+    rep = more["reports"].copy()
+    rep["month"] = pd.to_datetime(rep["month"])
+    months = sorted(rep["month"].unique())
+    labels = [pd.Timestamp(m).strftime("%b %Y") for m in months]
     scope = st.radio("Show", ["Citywide", nbhd], horizontal=True, key="report_scope")
-    st.info("What people report to 311, and what the city did about it. Categories are the new 311 system's "
-            "(it carries nearly every case from July 2026), so these use cases opened since July 1.")
+    # Default to July onward, when the city's new 311 system carries nearly every case; drag to change.
+    default_start = next((lb for m, lb in zip(months, labels) if pd.Timestamp(m) >= pd.Timestamp("2026-07-01")),
+                         labels[0])
+    start_lb, end_lb = st.select_slider("Months", options=labels, value=(default_start, labels[-1]),
+                                        key="report_months")
+    m0, m1 = months[labels.index(start_lb)], months[labels.index(end_lb)]
+    span = start_lb if start_lb == end_lb else f"{start_lb} to {end_lb}"
+    in_range = lambda df: df[(pd.to_datetime(df["month"]) >= m0) & (pd.to_datetime(df["month"]) <= m1)]
+    st.info(f"What people reported to 311, and what the city did about it: {span}"
+            f"{'' if scope == 'Citywide' else ', ' + nbhd}. The slider starts at July because that's when the "
+            "city's new 311 system took over; drag it to include earlier months.")
+    if pd.Timestamp(m0) < pd.Timestamp("2026-07-01"):
+        st.caption("Your range includes months from the old 311 system, which names some requests differently "
+                   "(\"Parking Enforcement\" vs \"Illegal Parking\"), so one kind of request can appear twice, "
+                   "and the old system also counted cases city staff opened themselves.")
+    if pd.Timestamp(m1) == pd.Timestamp(months[-1]):
+        st.caption(f"{labels[-1]} is still in progress, so it's a partial month.")
 
     st.markdown("#### Most-reported requests")
-    if scope == "Citywide":
-        top = rep.groupby("topic", as_index=False)["cases_total"].sum()
+    r = in_range(rep)
+    if scope != "Citywide":
+        r = r[r["neighborhood"] == nbhd]
+    top = (r.groupby(["topic", "system"], as_index=False)["cases_total"].sum()
+           .sort_values("cases_total", ascending=False).head(10))
+    if len(top):
+        mixed = top["system"].nunique() > 1
+        top["label"] = top["topic"] + (top["system"].map({"old": " (old system)", "new": ""}) if mixed else "")
+        bar = alt.Chart(top).mark_bar(cornerRadiusEnd=4, color=BLUE).encode(
+            x=alt.X("cases_total:Q", title=f"Requests, {span}"),
+            y=alt.Y("label:N", title=None, sort="-x", axis=alt.Axis(labelLimit=300)),
+            tooltip=[alt.Tooltip("label:N", title="Request"),
+                     alt.Tooltip("cases_total:Q", title="Requests", format=",")],
+        ).properties(height=320)
+        st.altair_chart(bar + bar.mark_text(align="left", dx=4, color="#374151").encode(
+            text=alt.Text("cases_total:Q", format=",")), width="stretch")
     else:
-        top = rep[rep["neighborhood"] == nbhd][["topic", "cases_total"]]
-    top = top.sort_values("cases_total", ascending=False).head(10)
-    bar = alt.Chart(top).mark_bar(cornerRadiusEnd=4, color=BLUE).encode(
-        x=alt.X("cases_total:Q", title="Requests since July 1"),
-        y=alt.Y("topic:N", title=None, sort="-x", axis=alt.Axis(labelLimit=260)),
-        tooltip=[alt.Tooltip("topic:N", title="Request"), alt.Tooltip("cases_total:Q", title="Requests", format=",")],
-    ).properties(height=320)
-    st.altair_chart(bar + bar.mark_text(align="left", dx=4, color="#374151").encode(
-        text=alt.Text("cases_total:Q", format=",")), width="stretch")
+        st.caption("No requests in this range.")
 
     ob = more["opened_by"].set_index("opened_by")["cases"]
     if "City staff" in ob.index and ob.sum():
         st.caption(f"Not every 311 case is a complaint. In the old system, where it's recorded, "
-                   f"{ob.get('City staff', 0) / ob.sum():.0%} of cases ({int(ob.get('City staff', 0)):,} of "
+                   f"{ob.get('City staff', 0) / ob.sum():.0%} of 2026 cases ({int(ob.get('City staff', 0)):,} of "
                    f"{int(ob.sum()):,}) were opened by city staff themselves, such as parking officers logging "
                    "enforcement. The new system doesn't record who opened a case.")
 
     st.markdown("#### Closed isn't the same as fixed")
-    cl = more["closures"]
+    cl = in_range(more["closures"])
+    if scope != "Citywide":
+        cl = cl[cl["neighborhood"] == nbhd]
     cols = ["action_taken", "referred_elsewhere", "nothing_found", "duplicate", "not_done_or_pending", "no_detail"]
     names = {"action_taken": "Work done or ticket issued", "referred_elsewhere": "Referred elsewhere",
              "nothing_found": "Checked, nothing found", "duplicate": "Duplicate",
              "not_done_or_pending": "Not done or pending", "no_detail": "No detail in the note"}
-    row = cl[cols].sum() if scope == "Citywide" else cl[cl["neighborhood"] == nbhd][cols].sum()
+    row = cl[cols].sum()
     total = int(row.sum())
     if total:
         oc = pd.DataFrame({"Outcome": [names[c] for c in cols], "cases": [int(row[c]) for c in cols]})
@@ -682,22 +708,27 @@ else:  # What gets reported
             text=alt.Text("share:Q", format=".0f")), width="stretch")
         acc = _chk["closure"]
         st.caption(
-            f"From the {total:,} closed 2026 cases{'' if scope == 'Citywide' else ' in ' + nbhd}, read from the "
-            "free-text note the city writes when it closes a case. The on-time rate counts every one of these as "
-            "handled. Notes are sorted by tested rules"
+            f"From the {total:,} cases opened {span}{'' if scope == 'Citywide' else ' in ' + nbhd} and closed "
+            "since, read from the free-text note the city writes when it closes a case. The on-time rate counts "
+            "every one of these as handled. Notes are sorted by tested rules"
             + (f" that matched hand labels on {acc[0]} of {acc[1]} held-out notes" if acc else "")
             + "; misses lean toward 'No detail', so 'Work done' is, if anything, undercounted. Note text is "
             "never shown here, since notes can include addresses and staff names.")
+    else:
+        st.caption("No closed cases in this range.")
 
     st.markdown("#### Bike requests")
-    bk = more["bike"].copy()
+    bk = in_range(more["bike"])
     if len(bk):
+        bk = bk.groupby(["request_type", "system"], as_index=False)[["cases_total", "cases_closed", "on_time_count"]].sum()
         bk["System"] = bk["system"].map({"old": "Old system", "new": "New system"})
-        bk["On-time %"] = (bk["on_time_rate"] * 100).round(0)
-        st.dataframe(bk[["request_type", "System", "cases_total", "cases_closed", "On-time %", "median_days_to_close"]]
-                     .rename(columns={"request_type": "Request", "cases_total": "Requests",
-                                      "cases_closed": "Closed", "median_days_to_close": "Median days"}),
+        bk["On-time %"] = (bk["on_time_count"] / bk["cases_total"] * 100).round(0)
+        bk = bk.sort_values("cases_total", ascending=False)
+        st.dataframe(bk[["request_type", "System", "cases_total", "cases_closed", "On-time %"]]
+                     .rename(columns={"request_type": "Request", "cases_total": "Requests", "cases_closed": "Closed"}),
                      hide_index=True, width="stretch")
-        st.caption(f"{int(bk['cases_total'].sum()):,} bike-related requests in 2026, citywide: abandoned bikes, "
+        st.caption(f"{int(bk['cases_total'].sum()):,} bike-related requests citywide, {span}: abandoned bikes, "
                    "racks and bike parking, and Bluebikes. Small numbers, so read the counts. The two city systems "
                    "set different target dates, so compare on-time rates within a system, not across them.")
+    else:
+        st.caption(f"No bike-related requests citywide, {span}.")
