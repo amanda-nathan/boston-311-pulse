@@ -352,8 +352,6 @@ if view.startswith("All"):
         for f in gj["features"]:
             nm = f["properties"].get("name")
             m = rates.get(nm)
-            f["properties"]["line"] = [217, 119, 6] if nm == sel_area else [255, 255, 255]
-            f["properties"]["lw"] = 4 if nm == sel_area else 1
             if m is not None:
                 f["properties"]["fill"] = _blue(m.on_time_rate, lo, hi)
                 f["properties"]["on_time_pct"] = round(m.on_time_rate * 100)
@@ -364,11 +362,17 @@ if view.startswith("All"):
                 f["properties"]["cases_total"] = "n/a"
         layer = pdk.Layer("GeoJsonLayer", gj, id="neighborhoods", pickable=True, auto_highlight=True,
                           stroked=True, filled=True, get_fill_color="properties.fill",
-                          get_line_color="properties.line", get_line_width="properties.lw",
-                          line_width_units="pixels")
+                          get_line_color=[255, 255, 255], line_width_min_pixels=1)
+        layers = [layer]
+        if sel_area:
+            # The chosen neighborhood gets an amber outline, drawn as its own layer on top.
+            sel_gj = {"type": "FeatureCollection",
+                      "features": [f for f in gj["features"] if f["properties"].get("name") == sel_area]}
+            layers.append(pdk.Layer("GeoJsonLayer", sel_gj, id="selected", pickable=False, stroked=True,
+                                    filled=False, get_line_color=[217, 119, 6], line_width_min_pixels=4))
         view_state = pdk.ViewState(latitude=42.32, longitude=-71.07, zoom=10.0)
         event = st.pydeck_chart(
-            pdk.Deck(layers=[layer], initial_view_state=view_state,
+            pdk.Deck(layers=layers, initial_view_state=view_state,
                      map_provider="carto", map_style=pdk.map_styles.CARTO_LIGHT,  # free basemap, no token
                      tooltip={"text": "{name}\nOn-time: {on_time_pct}%\nRequests: {cases_total}"}),
             on_select="rerun", selection_mode="single-object", key="nbhd_map")
