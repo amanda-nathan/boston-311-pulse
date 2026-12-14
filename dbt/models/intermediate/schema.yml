@@ -1,0 +1,15 @@
+version: 2
+
+models:
+  - name: int_closure_outcomes
+    description: One row per closed 2026 case with the closure-note classification.
+    columns:
+      - name: case_id
+        tests: [unique, not_null]
+      - name: outcome_group
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['duplicate', 'action_taken', 'referred_elsewhere', 'nothing_found',
+                         'not_done_or_pending', 'no_detail']

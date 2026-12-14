@@ -5,3 +5,5 @@ boston_311_pulse:
       type: duckdb
       path: "{{ env_var('BOSTON_311_DB', '../boston_311.duckdb') }}"
       threads: 4
+      # spatial: place each 311 case in a neighborhood polygon by its coordinates.
+      extensions: [spatial]

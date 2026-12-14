@@ -24,7 +24,8 @@ YEAR = os.environ.get("BOSTON_311_YEAR", "2026")
 
 
 def raw_present() -> bool:
-    return (RAW / "service_requests.csv").exists() and (RAW / "weather.csv").exists()
+    return all((RAW / f).exists() for f in ("service_requests.csv.gz", "service_requests_new.csv.gz",
+                                             "neighborhoods.geojson", "weather.csv"))
 
 
 def _fresh(ttl_hours: float) -> bool:
@@ -39,8 +40,11 @@ def ingest_sources() -> None:
 
 def _dbt_build() -> None:
     env = {**os.environ, "BOSTON_311_DB": str(DB), "DBT_PROFILES_DIR": str(DBT_DIR)}
+    # The dashboard rebuilds from whatever data it has, so a stale source WARNS here (the health box shows
+    # it) instead of failing the page. The nightly CI run keeps it an error.
     subprocess.run(
-        [sys.executable, "-m", "dbt.cli.main", "build", "--vars", f"{{raw_dir: {RAW}}}"],
+        [sys.executable, "-m", "dbt.cli.main", "build",
+         "--vars", f"{{raw_dir: {RAW}, freshness_severity: warn}}"],
         check=True, cwd=DBT_DIR, env=env,
     )
 

@@ -24,12 +24,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Ingest fresh Boston 311 data
+      - name: Ingest fresh Boston 311 data (old and new city systems, plus boundaries)
         run: python ingest/fetch.py --year 2026
 
       - name: Ingest Boston weather (Open-Meteo)
         run: python ingest/fetch_weather.py --year 2026
 
+      # Freshness and volume tests are errors here: if the city's data stops or moves, the nightly run fails.
       - name: Build + test the warehouse (dbt)
         working-directory: dbt
         env:
@@ -41,6 +42,9 @@ jobs:
         run: |
           python eval/build_questions.py
           python eval/run_eval.py
+
+      - name: Closure-note classifier vs hand labels (held-out)
+        run: python eval/run_closure_eval.py
 
       - name: Neighborhood isolation tests
         run: python -m pytest tests/ -q

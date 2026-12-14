@@ -1,0 +1,61 @@
+case_id,system,request_type,label
+101006604483,old,Poor Conditions of Property,action_taken
+101006715227,old,Rodent Activity,not_done_or_pending
+BCS-00188137,new,Fallen Tree or Branches,action_taken
+101006551899,old,Missed Trash/Recycling/Yard Waste/Bulk Item,action_taken
+101006633856,old,Parking Enforcement,nothing_found
+101006450879,old,Unshoveled Sidewalk,action_taken
+BCS-00319028,new,Litter & Debris,action_taken
+101006468133,old,Request for Snow Plowing,no_detail
+101006506733,old,Unshoveled Sidewalk,action_taken
+101006723911,old,Pest Infestation - Residential,no_detail
+101006458241,old,Request for Snow Plowing,referred_elsewhere
+BCS-00410943,new,Illegal Parking,no_detail
+101006463571,old,Unshoveled Sidewalk,action_taken
+BCS-00254873,new,Litter & Debris,no_detail
+101006603638,old,Sticker Request,action_taken
+BCS-00410741,new,Illegal Parking,no_detail
+101006678709,old,Work w/out Permit,nothing_found
+101006651044,old,Pick up Dead Animal,action_taken
+BCS-00361705,new,Illegal Parking,no_detail
+101006486948,old,Electrical,no_detail
+101006699582,old,Unsatisfactory Living Conditions,no_detail
+BCS-00414593,new,Pest Infestation - Residential,not_done_or_pending
+101006484273,old,Unshoveled Sidewalk,referred_elsewhere
+101006709933,old,Needle Pickup,action_taken
+BCS-00390267,new,Unsatisfactory Living Conditions,not_done_or_pending
+101006487211,old,Unshoveled Sidewalk,action_taken
+BCS-00324586,new,Missed Waste Pick-up,action_taken
+101006731308,old,Building Inspection Request,not_done_or_pending
+BCS-00154848,new,Domestic Animal Issue,no_detail
+BCS-00347916,new,Dead Animal General,action_taken
+BCS-00381049,new,New / Modified Sign Request,no_detail
+101006549388,old,Unshoveled Sidewalk,action_taken
+BCS-00259110,new,Litter & Debris,no_detail
+101006483029,old,Unshoveled Sidewalk,nothing_found
+101006547662,old,Request for Snow Plowing,no_detail
+BCS-00268359,new,Illegal Graffiti,action_taken
+101006637056,old,Request for Pothole Repair,action_taken
+101006594341,old,Abandoned Vehicles,nothing_found
+BCS-00381063,new,Pothole,referred_elsewhere
+101006520582,old,Request for Snow Plowing,action_taken
+101006563438,old,Request for Pothole Repair,no_detail
+101006575697,old,Roadway Repair,nothing_found
+BCS-00257477,new,Improper Trash Storage,action_taken
+101006500591,old,Unshoveled Sidewalk,action_taken
+101006564213,old,Maintenance Complaint - Residential,no_detail
+101006484397,old,Unshoveled Sidewalk,action_taken
+101006599587,old,Traffic Signal Inspection,duplicate
+101006640184,old,Improper Storage of Trash (Barrels),nothing_found
+101006699421,old,Requests for Street Cleaning,no_detail
+101006515381,old,Abandoned Vehicles,nothing_found
+101006723383,old,Needle Pickup,action_taken
+101006441984,old,Improper Storage of Trash (Barrels),nothing_found
+101006498000,old,Traffic Signal Inspection,duplicate
+BCS-00310504,new,Dead Animal General,action_taken
+BCS-00282259,new,Domestic Animal Issue,no_detail
+BCS-00288259,new,Improper Trash Storage,nothing_found
+101006496276,old,Unshoveled Sidewalk,action_taken
+101006455519,old,Contractor Complaints,nothing_found
+BCS-00277762,new,Litter & Debris,not_done_or_pending
+BCS-00393288,new,Illegal Parking,no_detail

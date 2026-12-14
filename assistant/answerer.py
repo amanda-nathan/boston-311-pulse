@@ -29,11 +29,14 @@ def _other_names() -> list[str]:
 
 
 def _mentions_other(scope: Scope, question: str) -> str | None:
+    # Boundary names can combine places ("Allston/Brighton"), so each part counts as a mention too.
+    own = {scope.neighborhood, *scope.neighborhood.split("/")}
     for name in _other_names():
         if name == scope.neighborhood:
             continue
-        if re.search(r"\b" + re.escape(name) + r"\b", question, re.IGNORECASE):
-            return name
+        for alias in {name, *name.split("/")} - own:
+            if re.search(r"\b" + re.escape(alias) + r"\b", question, re.IGNORECASE):
+                return name
     return None
 
 

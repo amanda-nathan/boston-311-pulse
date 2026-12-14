@@ -19,6 +19,7 @@ build:
 eval:
 	$(PY) eval/build_questions.py
 	$(PY) eval/run_eval.py
+	$(PY) eval/run_closure_eval.py
 
 test:
 	$(PY) -m pytest tests/ -q

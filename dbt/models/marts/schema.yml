@@ -52,3 +52,41 @@ models:
     columns:
       - name: map_area
         tests: [unique, not_null]
+
+  - name: fct_monthly_by_system
+    description: 311 volume per month, split by old vs new city system.
+    columns:
+      - name: system
+        tests:
+          - accepted_values:
+              arguments: {values: ['old', 'new']}
+
+  - name: fct_excluded_cases
+    description: Cases left out of the numbers, and why.
+
+  - name: fct_old_system_opened_by
+    description: Old-system cases by who opened them (resident vs city staff).
+    columns:
+      - name: opened_by
+        tests: [unique, not_null]
+
+  - name: fct_reports_by_neighborhood
+    description: What gets reported most per neighborhood, new-system categories, since July 2026.
+    columns:
+      - name: neighborhood
+        tests: [not_null]
+
+  - name: fct_bike_requests
+    description: Bike-related 311 requests, both systems.
+
+  - name: fct_source_health
+    description: Newest case per city system, measured from the data.
+    columns:
+      - name: system
+        tests: [unique, not_null]
+
+  - name: fct_closure_outcomes
+    description: How each neighborhood's closed cases were actually closed, read from the closure notes.
+    columns:
+      - name: neighborhood
+        tests: [unique, not_null]

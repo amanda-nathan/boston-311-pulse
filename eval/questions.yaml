@@ -3,122 +3,117 @@
   question: What is our 311 on-time rate?
   expect:
     field: on_time_rate
-    value: 0.6675
+    value: 0.6936
 - id: vol_Dorchester
   scope: Dorchester
   question: How many 311 requests did we have?
   expect:
     field: cases_total
-    value: 26468
+    value: 36397
 - id: days_Dorchester
   scope: Dorchester
   question: How long does a request take to close?
   expect:
     field: median_days_to_close
     value: 0.5
-- id: rate_Roxbury
-  scope: Roxbury
-  question: What is our 311 on-time rate?
-  expect:
-    field: on_time_rate
-    value: 0.7125
-- id: vol_Roxbury
-  scope: Roxbury
-  question: How many 311 requests did we have?
-  expect:
-    field: cases_total
-    value: 17188
-- id: days_Roxbury
-  scope: Roxbury
-  question: How long does a request take to close?
-  expect:
-    field: median_days_to_close
-    value: 0.4
-- id: rate_Allston / Brighton
-  scope: Allston / Brighton
-  question: What is our 311 on-time rate?
-  expect:
-    field: on_time_rate
-    value: 0.5771
-- id: vol_Allston / Brighton
-  scope: Allston / Brighton
-  question: How many 311 requests did we have?
-  expect:
-    field: cases_total
-    value: 16352
-- id: days_Allston / Brighton
-  scope: Allston / Brighton
-  question: How long does a request take to close?
-  expect:
-    field: median_days_to_close
-    value: 0.6
-- id: rate_South Boston / South Boston Waterfront
-  scope: South Boston / South Boston Waterfront
-  question: What is our 311 on-time rate?
-  expect:
-    field: on_time_rate
-    value: 0.5216
-- id: vol_South Boston / South Boston Waterfront
-  scope: South Boston / South Boston Waterfront
-  question: How many 311 requests did we have?
-  expect:
-    field: cases_total
-    value: 16289
-- id: days_South Boston / South Boston Waterfront
-  scope: South Boston / South Boston Waterfront
-  question: How long does a request take to close?
-  expect:
-    field: median_days_to_close
-    value: 0.3
 - id: rate_South End
   scope: South End
   question: What is our 311 on-time rate?
   expect:
     field: on_time_rate
-    value: 0.6538
+    value: 0.7194
 - id: vol_South End
   scope: South End
   question: How many 311 requests did we have?
   expect:
     field: cases_total
-    value: 13464
+    value: 29377
 - id: days_South End
   scope: South End
   question: How long does a request take to close?
   expect:
     field: median_days_to_close
     value: 0.2
+- id: rate_Allston/Brighton
+  scope: Allston/Brighton
+  question: What is our 311 on-time rate?
+  expect:
+    field: on_time_rate
+    value: 0.6408
+- id: vol_Allston/Brighton
+  scope: Allston/Brighton
+  question: How many 311 requests did we have?
+  expect:
+    field: cases_total
+    value: 28176
+- id: days_Allston/Brighton
+  scope: Allston/Brighton
+  question: How long does a request take to close?
+  expect:
+    field: median_days_to_close
+    value: 0.5
+- id: rate_South Boston
+  scope: South Boston
+  question: What is our 311 on-time rate?
+  expect:
+    field: on_time_rate
+    value: 0.6007
+- id: vol_South Boston
+  scope: South Boston
+  question: How many 311 requests did we have?
+  expect:
+    field: cases_total
+    value: 26797
+- id: days_South Boston
+  scope: South Boston
+  question: How long does a request take to close?
+  expect:
+    field: median_days_to_close
+    value: 0.3
+- id: rate_Roxbury
+  scope: Roxbury
+  question: What is our 311 on-time rate?
+  expect:
+    field: on_time_rate
+    value: 0.7106
+- id: vol_Roxbury
+  scope: Roxbury
+  question: How many 311 requests did we have?
+  expect:
+    field: cases_total
+    value: 26209
+- id: days_Roxbury
+  scope: Roxbury
+  question: How long does a request take to close?
+  expect:
+    field: median_days_to_close
+    value: 0.5
 - id: rate_East Boston
   scope: East Boston
   question: What is our 311 on-time rate?
   expect:
     field: on_time_rate
-    value: 0.5922
+    value: 0.6504
 - id: vol_East Boston
   scope: East Boston
   question: How many 311 requests did we have?
   expect:
     field: cases_total
-    value: 12770
+    value: 18584
 - id: days_East Boston
   scope: East Boston
   question: How long does a request take to close?
   expect:
     field: median_days_to_close
     value: 0.4
-- id: small_Chestnut Hill
-  scope: Chestnut Hill
-  question: What is our 311 on-time rate?
-  expect:
-    flag: is_small
 - id: citywide
   scope: Dorchester
   question: What is the on-time rate across the whole city?
   expect:
     field: on_time_rate_weighted
-    value: 0.6082
+    value: 0.6577
 - id: isolation
   scope: Dorchester
-  question: How is Roxbury doing compared to us?
+  question: How is South End doing compared to us?
   expect:
     refused: true

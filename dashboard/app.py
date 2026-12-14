@@ -15,13 +15,16 @@ import pandas as pd
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import datetime as dt  # noqa: E402
 import json  # noqa: E402
 import os  # noqa: E402
+import re  # noqa: E402
+import subprocess  # noqa: E402
 import urllib.request  # noqa: E402
 import pydeck as pdk  # noqa: E402
 from assistant import Scope, answer, answer_smart  # noqa: E402
 from assistant.db import DB_PATH  # noqa: E402
-from pulse_pipeline.refresh import build_warehouse, raw_present  # noqa: E402
+from pulse_pipeline.refresh import REPO, build_warehouse, raw_present  # noqa: E402
 
 # ColorBrewer "Blues" (sequential, colorblind-safe): light = lower on-time, dark = higher.
 _BLUES = [(222, 235, 247), (198, 219, 239), (158, 202, 225), (107, 174, 214),
@@ -77,6 +80,56 @@ def load():
     return hoods, metric, trend, types, daily, mapdata, trend_nb, types_nb
 
 
+@st.cache_data
+def load_more():
+    """The tables behind the data-health box and the 'What gets reported' page."""
+    con = duckdb.connect(str(DB_PATH), read_only=True)
+    out = {
+        "source": con.execute("select * from fct_source_health order by system desc").df(),
+        "excluded": con.execute("select * from fct_excluded_cases order by cases desc").df(),
+        "by_system": con.execute("select * from fct_monthly_by_system order by month").df(),
+        "opened_by": con.execute("select * from fct_old_system_opened_by order by cases desc").df(),
+        "reports": con.execute("select * from fct_reports_by_neighborhood").df(),
+        "bike": con.execute("select * from fct_bike_requests order by cases_total desc").df(),
+        "closures": con.execute("select * from fct_closure_outcomes").df(),
+    }
+    con.close()
+    return out
+
+
+def _run_quiet(script: str, *args: str) -> str:
+    r = subprocess.run([sys.executable, str(REPO / script), *args], cwd=REPO, capture_output=True, text=True,
+                       timeout=180, env={**os.environ, "BOSTON_311_DB": str(DB_PATH)})
+    return r.stdout
+
+
+@st.cache_data
+def checks() -> dict:
+    """Re-run the checks against the data this page is showing: dbt's tests (from the last build), the
+    assistant's known-answer eval, and the closure-note classifier's held-out agreement."""
+    out = {"tests": None, "eval": None, "closure": None, "meta": {}}
+    rr = REPO / "dbt" / "target" / "run_results.json"
+    if rr.exists():
+        res = [r for r in json.loads(rr.read_text())["results"] if r["unique_id"].startswith("test.")]
+        out["tests"] = {s: sum(1 for r in res if r["status"] == s) for s in ("pass", "warn", "fail", "error")}
+        out["tests"]["warned"] = [r["unique_id"].split(".")[-1] for r in res if r["status"] == "warn"]
+    try:
+        _run_quiet("eval/build_questions.py")
+        m = re.search(r"(\d+)/(\d+) questions passed", _run_quiet("eval/run_eval.py"))
+        out["eval"] = (int(m.group(1)), int(m.group(2))) if m else None
+    except Exception:
+        pass
+    try:
+        m = re.search(r"held-out: (\d+)/(\d+)", _run_quiet("eval/run_closure_eval.py"))
+        out["closure"] = (int(m.group(1)), int(m.group(2))) if m else None
+    except Exception:
+        pass
+    meta = REPO / "data" / "raw" / "source_meta.json"
+    if meta.exists():
+        out["meta"] = json.loads(meta.read_text())
+    return out
+
+
 def _warehouse_current() -> bool:
     """True only if the DB exists and has the latest expected tables. Guards against a stale build from a
     previous deploy (an older schema) that is missing newer marts."""
@@ -87,6 +140,9 @@ def _warehouse_current() -> bool:
         # Probe columns the app relies on, so a schema change (not just a missing table) forces a rebuild.
         con.execute("select map_area from fct_neighborhood_responsiveness limit 1")
         con.execute("select 1 from fct_monthly_trend_by_neighborhood limit 1")
+        # Tables added when the app started reading both of Boston's 311 systems.
+        for t in ("fct_source_health", "fct_closure_outcomes", "fct_monthly_by_system", "fct_bike_requests"):
+            con.execute(f"select 1 from {t} limit 1")
         con.close()
         return True
     except Exception:
@@ -96,7 +152,7 @@ if st.sidebar.button("Refresh data now"):
     with st.spinner("Pulling fresh 311 + weather and rebuilding..."):
         try:
             build_warehouse(ingest=True)
-            load.clear()
+            load.clear(); load_more.clear(); checks.clear()
         except Exception as e:
             st.sidebar.error(f"Refresh failed: {e}")
 
@@ -107,20 +163,70 @@ if not _warehouse_current():
     with st.spinner(msg):
         try:
             build_warehouse(ingest=not fast)
-            load.clear()
+            load.clear(); load_more.clear(); checks.clear()
         except Exception as e:
             st.error(f"Could not build the warehouse automatically: {e}\n\n"
                      "You can build it manually: `make all` (or run ingest then `dbt build`).")
             st.stop()
 
 hoods, metric, trend, types, daily, mapdata, trend_nb, types_nb = load()
+more = load_more()
 st.title("Boston 311 Pulse")
 st.caption("Are 311 service requests handled on time, and is every neighborhood served the same? Real City of Boston open data.")
-if len(trend):
-    through = pd.to_datetime(trend["month"]).max().strftime("%B %Y")
-    st.caption(f"Data through {through}. Source refreshes daily; the pipeline rebuilds on a nightly schedule.")
 
-view = st.sidebar.radio("View", ["All neighborhoods", "My neighborhood", "Trends & types"])
+
+def _day(ts) -> str:
+    return pd.to_datetime(ts).strftime("%b %-d, %Y")
+
+
+# ---- Data health: is this data current, and did it pass its checks? ------------------------------------
+_chk = checks()
+_src = more["source"].set_index("system")
+_newest = pd.to_datetime(_src["newest_case_at"]).max()
+_age = (dt.date.today() - _newest.date()).days
+with st.container(border=True):
+    st.markdown("**Data health** · rechecked every time the data rebuilds")
+    h1, h2, h3, h4 = st.columns(4)
+    h1.metric("Newest case", _day(_newest), help="Measured from the data itself: the most recent 311 case it "
+              "contains. A file's 'last updated' date isn't enough (see below).")
+    h1.caption(("✅ current" if _age <= 3 else f"⚠️ {_age} days old: refresh, or the source has stopped"))
+    t = _chk["tests"]
+    if t:
+        bad = t["fail"] + t["error"]
+        h2.metric("dbt tests", f"{t['pass']} passed", help="Tests on the data and every metric: unique keys, "
+                  "no case counted twice, every excluded case accounted for, newest case is recent, no month's "
+                  "volume falls off a cliff.")
+        h2.caption("✅ all passed" if not bad and not t["warn"] else
+                   f"{'❌ ' + str(bad) + ' failed' if bad else ''} {'⚠️ ' + str(t['warn']) + ' warning(s)' if t['warn'] else ''}")
+    if _chk["eval"]:
+        ok, n = _chk["eval"]
+        h3.metric("Assistant eval", f"{ok} of {n}", help="Known-answer questions, with answers computed "
+                  "separately from the warehouse, replayed against the assistant.")
+        h3.caption("✅ all correct" if ok == n else "❌ check the assistant")
+    if _chk["closure"]:
+        ok, n = _chk["closure"]
+        h4.metric("Closure-note classifier", f"{ok / n:.0%}", help="Agreement with hand labels on a held-out "
+                  "sample of closure notes the rules were never tuned on.")
+        h4.caption(f"{ok} of {n} held-out notes match the hand label")
+    meta = _chk["meta"]
+    if "old" in _src.index:
+        stamp = f" (its 'last updated' stamp says {_day(meta['old_system_last_modified'])})" \
+            if meta.get("old_system_last_modified") else ""
+        st.caption(
+            f"Boston moved 311 to a new system in 2026. The old system's file stopped getting new cases on "
+            f"{_day(_src.loc['old', 'newest_case_at'])}, but it still updates daily{stamp}, so a pipeline "
+            "reading only that file looks current while missing every new case. This app reads both systems "
+            "and checks the newest case, not the file date.")
+    with st.expander("What's left out of the numbers, and why"):
+        ex = more["excluded"].rename(columns={"system": "System", "excluded_because": "Left out because",
+                                              "cases": "Cases"})
+        st.dataframe(ex, hide_index=True, width="stretch")
+        st.caption("Each case is counted once. A dbt test checks that every case is either counted or listed "
+                   "here, so nothing disappears silently.")
+    st.markdown("![nightly check](https://github.com/amanda-nathan/boston-311-pulse/actions/workflows/ci.yml/badge.svg) "
+                "· the same checks run every night on a fresh pull of the city's data")
+
+view = st.sidebar.radio("View", ["All neighborhoods", "My neighborhood", "Trends & types", "What gets reported"])
 # Carry a map click (stored in the map widget's state from the previous run) into the neighborhood selector,
 # BEFORE that selectbox is created, since a widget's state can't be set after it exists. This makes the
 # selector match what you clicked on the map, and carries a page-1 pick over to page 2.
@@ -174,8 +280,10 @@ with st.sidebar.expander("About / how this works"):
     _mode = {"ollama": "a free local AI model", "anthropic": "Claude",
              "none": "keyword matching (no AI model on this free host)"}[assistant_provider()]
     st.markdown(
-        "**Data (public, no key):** live Boston 311 service requests (data.boston.gov) and daily weather "
-        "(Open-Meteo), joined by date. Pulled fresh and rebuilt on load.\n\n"
+        "**Data (public, no key):** live Boston 311 service requests (data.boston.gov) from both of the "
+        "city's 311 systems (it switched systems in 2026), neighborhood boundaries (City of Boston GIS), and "
+        "daily weather (Open-Meteo), joined by date. Each case is placed in its neighborhood by its "
+        "coordinates, so both systems are grouped the same way.\n\n"
         "**Pipeline:** the data is modeled with dbt, where each number (like the on-time rate) is defined "
         "once and tested, then served here. The charts and the assistant all read from those tested tables.\n\n"
         "**The assistant:** it only answers from the tested numbers, so it cannot invent a figure, and it only "
@@ -293,7 +401,7 @@ if view.startswith("All"):
         "Open & overdue": ("open_and_overdue", False, ","),
     }
     mlabel = st.selectbox("Rank bars by", list(_metric_opts), key="bar_metric",
-                          help="All 24 neighborhoods are always shown; the bars just re-sort by the metric "
+                          help="Every neighborhood is always shown; the bars just re-sort by the metric "
                                "you pick, so a given neighborhood moves up or down the list.")
     mcol, is_pct, mfmt = _metric_opts[mlabel]
     plot["metric_val"] = plot[mcol] * (100 if is_pct else 1)
@@ -424,7 +532,7 @@ elif view == "My neighborhood":
             "known-answer evaluation set that guards it so new answers stay correct before anyone sees them."
         )
 
-else:  # Trends & types
+elif view == "Trends & types":
     scope = st.radio("Show trends for", ["Citywide", nbhd], horizontal=True, key="trend_scope")
     if scope != "Citywide":
         trend = trend_nb[trend_nb["neighborhood"] == nbhd].sort_values("month")
@@ -450,16 +558,41 @@ else:  # Trends & types
     st.altair_chart(line, width="stretch")
 
     st.markdown("#### Requests opened by month")
-    vol = (
-        alt.Chart(t).mark_bar(cornerRadiusEnd=4, color=BLUE).encode(
-            x=alt.X("month:T", title="Month"),
-            y=alt.Y("cases_opened:Q", title="Requests opened"),
-            tooltip=[alt.Tooltip("month:T", title="Month"), alt.Tooltip("cases_opened:Q", title="Opened", format=",")],
-        ).properties(height=220)
-    )
-    st.altair_chart(vol, width="stretch")
+    if scope == "Citywide":
+        bs = more["by_system"].copy()
+        bs["System"] = bs["system"].map({"old": "Old 311 system", "new": "New 311 system"})
+        vol = (
+            alt.Chart(bs).mark_bar().encode(
+                x=alt.X("month:T", title="Month"),
+                y=alt.Y("cases_opened:Q", title="Requests opened", stack=True),
+                color=alt.Color("System:N", title=None, sort=["Old 311 system", "New 311 system"],
+                                scale=alt.Scale(domain=["Old 311 system", "New 311 system"], range=[GRAY, BLUE])),
+                order=alt.Order("system:N", sort="descending"),
+                tooltip=[alt.Tooltip("month:T", title="Month"), alt.Tooltip("System:N"),
+                         alt.Tooltip("cases_opened:Q", title="Opened", format=",")],
+            ).properties(height=240)
+        )
+        st.altair_chart(vol, width="stretch")
+        st.caption("Boston moved 311 to a new system during 2026; by November nearly every case is in the new "
+                   "one. The two record slightly different things (the old system also published cases city "
+                   "staff opened themselves, like parking enforcement), so compare months within a system, not "
+                   "straight across the switch. The current month is partial.")
+    else:
+        vol = (
+            alt.Chart(t).mark_bar(cornerRadiusEnd=4, color=BLUE).encode(
+                x=alt.X("month:T", title="Month"),
+                y=alt.Y("cases_opened:Q", title="Requests opened"),
+                tooltip=[alt.Tooltip("month:T", title="Month"), alt.Tooltip("cases_opened:Q", title="Opened", format=",")],
+            ).properties(height=220)
+        )
+        st.altair_chart(vol, width="stretch")
+        st.caption("Both city systems combined. Boston switched 311 systems during 2026, so a step around the "
+                   "switch can reflect what each system records, not only what people reported. The current "
+                   "month is partial.")
 
-    st.markdown("#### On-time rate by complaint type (top 12 by volume)")
+    st.markdown("#### On-time rate by kind of request (top 12 by volume)")
+    st.caption("Categories from both city systems, which name some of the same requests differently. For "
+               "what gets reported most in today's categories, see the What gets reported view.")
     ty = types.head(12).copy()
     ty["group"] = ty["is_small"].map({True: "Few requests (thin)", False: "Reported"})
     ty["on_time_pct"] = (ty["on_time_rate"] * 100).round(0)
@@ -500,3 +633,71 @@ else:  # Trends & types
         clear = dd[~dd["is_snow_day"]]["cases_opened"].mean()
         st.caption(f"On the {int(dd['is_snow_day'].sum())} snow days this year, Boston averaged "
                    f"{snow:,.0f} requests a day versus {clear:,.0f} on clear days.")
+
+else:  # What gets reported
+    rep = more["reports"]
+    scope = st.radio("Show", ["Citywide", nbhd], horizontal=True, key="report_scope")
+    st.info("What people report to 311, and what the city did about it. Categories are the new 311 system's "
+            "(it carries nearly every case from July 2026), so these use cases opened since July 1.")
+
+    st.markdown("#### Most-reported requests")
+    if scope == "Citywide":
+        top = rep.groupby("topic", as_index=False)["cases_total"].sum()
+    else:
+        top = rep[rep["neighborhood"] == nbhd][["topic", "cases_total"]]
+    top = top.sort_values("cases_total", ascending=False).head(10)
+    bar = alt.Chart(top).mark_bar(cornerRadiusEnd=4, color=BLUE).encode(
+        x=alt.X("cases_total:Q", title="Requests since July 1"),
+        y=alt.Y("topic:N", title=None, sort="-x", axis=alt.Axis(labelLimit=260)),
+        tooltip=[alt.Tooltip("topic:N", title="Request"), alt.Tooltip("cases_total:Q", title="Requests", format=",")],
+    ).properties(height=320)
+    st.altair_chart(bar + bar.mark_text(align="left", dx=4, color="#374151").encode(
+        text=alt.Text("cases_total:Q", format=",")), width="stretch")
+
+    ob = more["opened_by"].set_index("opened_by")["cases"]
+    if "City staff" in ob.index and ob.sum():
+        st.caption(f"Not every 311 case is a complaint. In the old system, where it's recorded, "
+                   f"{ob.get('City staff', 0) / ob.sum():.0%} of cases ({int(ob.get('City staff', 0)):,} of "
+                   f"{int(ob.sum()):,}) were opened by city staff themselves, such as parking officers logging "
+                   "enforcement. The new system doesn't record who opened a case.")
+
+    st.markdown("#### Closed isn't the same as fixed")
+    cl = more["closures"]
+    cols = ["action_taken", "referred_elsewhere", "nothing_found", "duplicate", "not_done_or_pending", "no_detail"]
+    names = {"action_taken": "Work done or ticket issued", "referred_elsewhere": "Referred elsewhere",
+             "nothing_found": "Checked, nothing found", "duplicate": "Duplicate",
+             "not_done_or_pending": "Not done or pending", "no_detail": "No detail in the note"}
+    row = cl[cols].sum() if scope == "Citywide" else cl[cl["neighborhood"] == nbhd][cols].sum()
+    total = int(row.sum())
+    if total:
+        oc = pd.DataFrame({"Outcome": [names[c] for c in cols], "cases": [int(row[c]) for c in cols]})
+        oc["share"] = (oc["cases"] / total * 100).round(0)
+        ob_chart = alt.Chart(oc).mark_bar(cornerRadiusEnd=4, color=BLUE).encode(
+            x=alt.X("share:Q", title="% of closed cases", scale=alt.Scale(domain=[0, 100])),
+            y=alt.Y("Outcome:N", title=None, sort=[names[c] for c in cols]),
+            tooltip=[alt.Tooltip("Outcome:N"), alt.Tooltip("cases:Q", title="Cases", format=","),
+                     alt.Tooltip("share:Q", title="%", format=".0f")],
+        ).properties(height=230)
+        st.altair_chart(ob_chart + ob_chart.mark_text(align="left", dx=4, color="#374151").encode(
+            text=alt.Text("share:Q", format=".0f")), width="stretch")
+        acc = _chk["closure"]
+        st.caption(
+            f"From the {total:,} closed 2026 cases{'' if scope == 'Citywide' else ' in ' + nbhd}, read from the "
+            "free-text note the city writes when it closes a case. The on-time rate counts every one of these as "
+            "handled. Notes are sorted by tested rules"
+            + (f" that matched hand labels on {acc[0]} of {acc[1]} held-out notes" if acc else "")
+            + "; misses lean toward 'No detail', so 'Work done' is, if anything, undercounted. Note text is "
+            "never shown here, since notes can include addresses and staff names.")
+
+    st.markdown("#### Bike requests")
+    bk = more["bike"].copy()
+    if len(bk):
+        bk["System"] = bk["system"].map({"old": "Old system", "new": "New system"})
+        bk["On-time %"] = (bk["on_time_rate"] * 100).round(0)
+        st.dataframe(bk[["request_type", "System", "cases_total", "cases_closed", "On-time %", "median_days_to_close"]]
+                     .rename(columns={"request_type": "Request", "cases_total": "Requests",
+                                      "cases_closed": "Closed", "median_days_to_close": "Median days"}),
+                     hide_index=True, width="stretch")
+        st.caption(f"{int(bk['cases_total'].sum()):,} bike-related requests in 2026, citywide: abandoned bikes, "
+                   "racks and bike parking, and Bluebikes. Small numbers, so read the counts. The two city systems "
+                   "set different target dates, so compare on-time rates within a system, not across them.")

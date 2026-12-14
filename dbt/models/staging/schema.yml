@@ -1,0 +1,16 @@
+version: 2
+
+models:
+  - name: stg_requests_all
+    description: Every 311 case from both systems, with why any case is excluded.
+    columns:
+      - name: case_id
+        tests: [unique, not_null]
+      - name: neighborhood
+        tests: [not_null]
+
+  - name: stg_requests
+    description: The cases every number is built on (2026, both systems, each counted once).
+    columns:
+      - name: case_id
+        tests: [unique, not_null]

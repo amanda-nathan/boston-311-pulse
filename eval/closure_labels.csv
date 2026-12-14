@@ -1,0 +1,81 @@
+case_id,system,request_type,label
+BCS-00315867,new,Illegal Yard Parking,nothing_found
+BCS-00319331,new,Improper Trash Storage,action_taken
+BCS-00313408,new,Illegal Dumping or Disposal,nothing_found
+BCS-00269363,new,Dead Animal General,action_taken
+101006508997,old,Missed Trash/Recycling/Yard Waste/Bulk Item,action_taken
+101006684579,old,Request for Recycling Cart,no_detail
+101006729859,old,Rodent Activity,action_taken
+101006605751,old,Abandoned Vehicles,nothing_found
+101006627917,old,Improper Storage of Trash (Barrels),referred_elsewhere
+BCS-00287678,new,Litter & Debris,action_taken
+101006447325,old,Equipment Repair,not_done_or_pending
+101006449548,old,CE Collection,no_detail
+101006600091,old,Pest Infestation - Residential,no_detail
+BCS-00152572,new,Domestic Animal Issue,no_detail
+BCS-00203825,new,Park Litter & Debris,no_detail
+BCS-00354903,new,Pothole,no_detail
+BCS-00291391,new,Street Light Outage,action_taken
+BCS-00372132,new,Utility Contractor Complaints,nothing_found
+BCS-00264118,new,Street Light Outage,no_detail
+101006761771,old,Pest Infestation - Residential,duplicate
+101006716965,old,Abandoned Vehicles,nothing_found
+101006704607,old,Needle Pickup,action_taken
+101006467835,old,Parking Enforcement,action_taken
+101006634609,old,Needle Pickup,action_taken
+BCS-00250202,new,Missed Waste Pick-up,no_detail
+101006715350,old,Working Beyond Hours,no_detail
+BCS-00343970,new,Missing / Knocked Down Sign,action_taken
+101006649471,old,Improper Storage of Trash (Barrels),referred_elsewhere
+101006624666,old,CE Collection,no_detail
+BCS-00393272,new,Illegal Parking,no_detail
+101006633944,old,Requests for Street Cleaning,no_detail
+BCS-00287039,new,Overflowing Trash,action_taken
+BCS-00410691,new,Unsatisfactory Living Conditions,no_detail
+101006564649,old,Needle Pickup,referred_elsewhere
+101006716618,old,Needle Pickup,action_taken
+101006573699,old,Request for Pothole Repair,no_detail
+BCS-00259063,new,Domestic Animal Issue,no_detail
+BCS-00294662,new,Other,duplicate
+101006520340,old,Unshoveled Sidewalk,action_taken
+101006656363,old,CE Collection,no_detail
+BCS-00364490,new,Construction Debris,action_taken
+101006724855,old,Abandoned Vehicles,nothing_found
+101006495404,old,Pest Infestation - Residential,duplicate
+101006547213,old,Sign Repair,no_detail
+101006622421,old,Improper Storage of Trash (Barrels),referred_elsewhere
+BCS-00294871,new,Other,duplicate
+101006504153,old,Improper Storage of Trash (Barrels),nothing_found
+101006740494,old,Mice Infestation - Residential,not_done_or_pending
+BCS-00320413,new,Trash Placed Out Early,action_taken
+BCS-00289341,new,Pruning Request,duplicate
+101006453879,old,Needle Pickup,action_taken
+BCS-00364187,new,Overflowing Trash,action_taken
+101006503947,old,Request for Pothole Repair,referred_elsewhere
+101006520232,old,Unshoveled Sidewalk,nothing_found
+BCS-00356041,new,Dead Animal General,action_taken
+BCS-00396897,new,Illegal Parking,action_taken
+101006633452,old,Abandoned Vehicles,nothing_found
+101006744371,old,Needle Pickup,action_taken
+101006557874,old,Space Savers,action_taken
+BCS-00257148,new,Litter & Debris,no_detail
+101006450618,old,No Utilities Residential - Electricity,no_detail
+101006511043,old,Requests for Street Cleaning,action_taken
+101006493983,old,Parking Enforcement,nothing_found
+101006558556,old,Heat - Excessive  Insufficient,not_done_or_pending
+101006641155,old,Request for Recycling Cart,no_detail
+BCS-00258474,new,Illegal Dumping or Disposal,no_detail
+101006498402,old,Request for Snow Plowing,referred_elsewhere
+BCS-00406012,new,Missed Waste Pick-up,action_taken
+BCS-00417061,new,Illegal Parking,no_detail
+101006493503,old,Parking Enforcement,no_detail
+BCS-00409697,new,Missed Waste Pick-up,action_taken
+BCS-00252514,new,Park Groundskeeping,no_detail
+BCS-00403867,new,Missing / Knocked Down Sign,no_detail
+BCS-00340818,new,Litter & Debris,action_taken
+101006487724,old,Unshoveled Sidewalk,action_taken
+101006639980,old,PWD Graffiti,action_taken
+BCS-00370336,new,Domestic Animal Issue,no_detail
+BCS-00411543,new,Illegally Blocked Sidewalk,action_taken
+101006635686,old,Requests for Street Cleaning,action_taken
+BCS-00404248,new,Pothole,not_done_or_pending
