@@ -15,9 +15,13 @@ parsed as (
 select
     'old'                                                     as system,
     cast(case_enquiry_id as varchar)                          as case_id,
+    -- Published as Boston local clock times. `*_utc` pins each to an exact instant for durations.
     try_cast(open_dt as timestamp)                            as opened_at,
     try_cast(closed_dt as timestamp)                          as closed_at,
     try_cast(sla_target_dt as timestamp)                      as sla_target_at,
+    timezone('America/New_York', try_cast(open_dt as timestamp))       as opened_utc,
+    timezone('America/New_York', try_cast(closed_dt as timestamp))     as closed_utc,
+    timezone('America/New_York', try_cast(sla_target_dt as timestamp)) as sla_target_utc,
     upper(trim(on_time))                                      as on_time_flag,
     case_status,
     reason,

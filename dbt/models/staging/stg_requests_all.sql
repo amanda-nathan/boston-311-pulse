@@ -31,8 +31,10 @@ select
     end                                                                     as excluded_because,
     (case_status = 'Closed' and closed_at is not null)                      as is_closed,
     (on_time_flag = 'ONTIME')                                               as is_on_time,
-    case when case_status = 'Closed' and closed_at is not null
-         then epoch(closed_at - opened_at) / 86400.0 end                    as days_to_close,
-    case when case_status = 'Closed' and closed_at is not null and sla_target_at is not null
-         then (closed_at <= sla_target_at) end                             as recomputed_on_time
+    -- Durations and comparisons use exact instants (*_utc), so a case that opens and closes across a
+    -- daylight-saving change isn't measured an hour off, or shown closing before it opened.
+    case when case_status = 'Closed' and closed_utc is not null
+         then epoch(closed_utc - opened_utc) / 86400.0 end                  as days_to_close,
+    case when case_status = 'Closed' and closed_utc is not null and sla_target_utc is not null
+         then (closed_utc <= sla_target_utc) end                           as recomputed_on_time
 from located

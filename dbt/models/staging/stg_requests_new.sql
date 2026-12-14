@@ -1,6 +1,8 @@
 -- New 311 system ("BCS-" case numbers), live since 2025 and carrying nearly all cases from July 2026.
--- Times are published in UTC; we convert to Boston local time so days line up with the old system and
--- the weather. Street addresses are not ingested.
+-- Times are published in UTC (the city's CSV marks them +00; the API drops the marker), so we read them
+-- explicitly as UTC, never in whatever time zone the machine runs in. `*_utc` are exact instants, used for
+-- durations and comparisons; `*_at` are Boston local clock times, used to group by day and month alongside
+-- the old system and the weather. Street addresses are not ingested.
 with raw as (
     select * from read_csv_auto('{{ var("raw_dir", "../data/raw") }}/service_requests_new.csv.gz',
                                 header=true, all_varchar=true)
@@ -8,9 +10,12 @@ with raw as (
 select
     'new'                                                                            as system,
     case_id,
-    cast(timezone('America/New_York', try_cast(open_date as timestamptz)) as timestamp)         as opened_at,
-    cast(timezone('America/New_York', try_cast(close_date as timestamptz)) as timestamp)        as closed_at,
-    cast(timezone('America/New_York', try_cast(target_close_date as timestamptz)) as timestamp) as sla_target_at,
+    timezone('UTC', try_cast(open_date as timestamp))                               as opened_utc,
+    timezone('America/New_York', timezone('UTC', try_cast(open_date as timestamp)))  as opened_at,
+    timezone('UTC', try_cast(close_date as timestamp))                              as closed_utc,
+    timezone('America/New_York', timezone('UTC', try_cast(close_date as timestamp)))  as closed_at,
+    timezone('UTC', try_cast(target_close_date as timestamp))                       as sla_target_utc,
+    timezone('America/New_York', timezone('UTC', try_cast(target_close_date as timestamp)))  as sla_target_at,
     upper(trim(on_time))                                                             as on_time_flag,
     case_status,
     case_topic                                                                       as reason,
