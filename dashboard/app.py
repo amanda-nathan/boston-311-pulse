@@ -227,32 +227,52 @@ with st.container(border=True):
                 "· the same checks run every night on a fresh pull of the city's data")
 
 view = st.sidebar.radio("View", ["All neighborhoods", "My neighborhood", "Trends & types", "What gets reported"])
-# Carry a map click (stored in the map widget's state from the previous run) into the neighborhood selector,
-# BEFORE that selectbox is created, since a widget's state can't be set after it exists. This makes the
-# selector match what you clicked on the map, and carries a page-1 pick over to page 2.
-_mapstate = st.session_state.get("nbhd_map")
-_picked_name = None
-try:
-    _sel = _mapstate.get("selection", _mapstate) if _mapstate else {}
-    _objs = (_sel or {}).get("objects", {}).get("neighborhoods", [])
-    if _objs:
-        _picked_name = (_objs[0].get("properties", _objs[0]) or {}).get("name")
-except Exception:
-    _picked_name = None
-if _picked_name != st.session_state.get("_last_map_pick"):
-    st.session_state["_last_map_pick"] = _picked_name
-    if _picked_name:
-        _m = hoods[hoods["map_area"] == _picked_name].sort_values("cases_total", ascending=False)
-        if not _m.empty:
-            st.session_state["nbhd_select"] = _m.iloc[0]["neighborhood"]
+# Every page-1 visual is clickable: a map shape, a bar, a scatter dot or a table row. A click (stored in that
+# widget's state from the previous run) is carried into the neighborhood selector BEFORE the selectbox is
+# created, since a widget's state can't be set after it exists. So one click highlights that neighborhood
+# across the whole page, and carries over to the other pages.
+_CLICKABLE = ("nbhd_map", "bar_pick", "scatter_pick", "table_pick")
+
+
+def _clicked_name(key: str) -> str | None:
+    state = st.session_state.get(key)
+    try:
+        sel = (state.get("selection", state) if state else {}) or {}
+        if key == "nbhd_map":
+            objs = sel.get("objects", {}).get("neighborhoods", [])
+            if not objs:
+                return None
+            area = (objs[0].get("properties", objs[0]) or {}).get("name")
+            m = hoods[hoods["map_area"] == area].sort_values("cases_total", ascending=False)
+            return m.iloc[0]["neighborhood"] if not m.empty else None
+        if key == "table_pick":
+            rows = sel.get("rows", [])
+            return hoods.iloc[rows[0]]["neighborhood"] if rows else None
+        pts = sel.get("pick", [])
+        return pts[0].get("neighborhood") if pts else None
+    except Exception:
+        return None
+
+
+for _k in _CLICKABLE:
+    _name = _clicked_name(_k)
+    if _name != st.session_state.get(f"_last_{_k}"):
+        st.session_state[f"_last_{_k}"] = _name
+        if _name:
+            st.session_state["nbhd_select"] = _name
             st.session_state["_nbhd_chosen"] = True
 
 
+def _clear_clicks() -> None:
+    for k in _CLICKABLE:
+        st.session_state.pop(k, None)
+        st.session_state[f"_last_{k}"] = None
+
+
 def _picked_in_sidebar() -> None:
-    # A pick in the sidebar wins over an earlier map click, and highlights that neighborhood on page 1 too.
+    # A pick in the sidebar wins over an earlier click, and highlights that neighborhood on page 1 too.
     st.session_state["_nbhd_chosen"] = True
-    st.session_state.pop("nbhd_map", None)
-    st.session_state["_last_map_pick"] = None
+    _clear_clicks()
 
 
 nbhd = st.sidebar.selectbox("Neighborhood (type to search)", sorted(hoods["neighborhood"].tolist()),
@@ -377,7 +397,7 @@ if view.startswith("All"):
                      tooltip={"text": "{name}\nOn-time: {on_time_pct}%\nRequests: {cases_total}"}),
             on_select="rerun", selection_mode="single-object", key="nbhd_map")
         if st.button("Show all / reset selection"):
-            st.session_state.pop("nbhd_map", None)
+            _clear_clicks()
             st.session_state["_nbhd_chosen"] = False
             st.rerun()
 
@@ -391,8 +411,8 @@ if view.startswith("All"):
             f'background:linear-gradient(to right,{stops});border:1px solid #ddd;"></div>'
             f'<span>{hi*100:.0f}%</span></div>',
             unsafe_allow_html=True)
-        st.caption("Click a neighborhood (or pick one in the left panel) for its details below; use Show all / "
-                   "reset to clear. The ranked list and table below always show every neighborhood.")
+        st.caption("Click a neighborhood on the map, a bar, a dot or a table row (or pick one in the left "
+                   "panel) to highlight it everywhere on this page; use Show all / reset to clear.")
 
         picked = None
         try:
@@ -428,14 +448,17 @@ if view.startswith("All"):
     if is_pct:
         plot["metric_val"] = plot["metric_val"].round(0)
     xscale = alt.Scale(domain=[0, 100]) if is_pct else alt.Scale(nice=True)
-    if sel_area:
+    hl = active if _row is not None else None  # the highlighted neighborhood in the charts and table
+    if hl:
         # When a neighborhood is picked: it's amber, everyone else goes grey, and its name is labeled on it.
-        plot["group"] = ["Selected" if ma == sel_area else "Other" for ma in plot["map_area"]]
+        plot["group"] = ["Selected" if n == hl else "Other" for n in plot["neighborhood"]]
         cscale = alt.Scale(domain=["Selected", "Other"], range=[AMBER, "#9aa0a6"])
     else:
         plot["group"] = ["Few requests (thin)" if small else "Reported" for small in plot["is_small"]]
         cscale = alt.Scale(domain=["Reported", "Few requests (thin)"], range=[BLUE, GRAY])
-    yenc = alt.Y("neighborhood:N", title=None, sort="-x",
+    # An explicit order, not sort="-x": with the highlight's label layered on top, "-x" falls back to A-Z.
+    order = plot.sort_values("metric_val", ascending=False)["neighborhood"].tolist()
+    yenc = alt.Y("neighborhood:N", title=None, sort=order,
                  axis=alt.Axis(labelOverlap=False, labelLimit=300))
     bar = alt.Chart(plot).mark_bar(cornerRadiusEnd=4).encode(
         x=alt.X("metric_val:Q", title=mlabel, scale=xscale),
@@ -445,24 +468,27 @@ if view.startswith("All"):
                  alt.Tooltip("metric_val:Q", title=mlabel, format=mfmt),
                  alt.Tooltip("cases_total:Q", title="Requests", format=","),
                  alt.Tooltip("median_days_to_close:Q", title="Median days", format=".1f")],
-    )
+    ).add_params(alt.selection_point(name="pick", fields=["neighborhood"], on="click"))
     chart = bar
-    if sel_area:
+    if hl:
         sel_df = plot[plot["group"] == "Selected"]
         label = alt.Chart(sel_df).mark_text(align="left", dx=5, color=AMBER, fontWeight="bold").encode(
             x="metric_val:Q", y=yenc, text="neighborhood:N")
         chart = bar + label
     st.markdown(f"#### {mlabel} by neighborhood")
-    if sel_area:
-        picked = ", ".join(plot.loc[plot["group"] == "Selected", "neighborhood"])
-        st.caption(f"Highlighting {picked} in amber; the rest are greyed. Use Show all / reset to clear.")
+    if hl:
+        st.caption(f"Highlighting {hl} in amber; the rest are greyed. Click another bar to switch, or Show all / "
+                   "reset to clear.")
     else:
-        st.caption("Each bar is a neighborhood. Thin-sample neighborhoods are greyed; read their counts, not their rate.")
-    st.altair_chart(chart.properties(height=max(520, len(plot) * 26)), width="stretch")
+        st.caption("Each bar is a neighborhood; click one to highlight it everywhere on this page. Thin-sample "
+                   "neighborhoods are greyed; read their counts, not their rate.")
+    st.altair_chart(chart.properties(height=max(520, len(plot) * 26)), width="stretch",
+                    on_select="rerun", key="bar_pick")
 
     st.markdown("#### Volume vs on-time rate")
     st.caption("Each dot is a neighborhood. Right = more requests; up = handled on time more often. "
-               "Busy-and-struggling neighborhoods sit in the lower right. Your pick is amber.")
+               "Busy-and-struggling neighborhoods sit in the lower right. Your pick is amber; click a dot to "
+               "pick it.")
     sc = plot.copy()
     sc["on_time_pct"] = (sc["on_time_rate"] * 100).round(0)
     scatter = alt.Chart(sc).mark_circle(size=130, opacity=0.8).encode(
@@ -473,13 +499,13 @@ if view.startswith("All"):
                  alt.Tooltip("cases_total:Q", title="Requests", format=","),
                  alt.Tooltip("on_time_pct:Q", title="On-time %", format=".0f"),
                  alt.Tooltip("median_days_to_close:Q", title="Median days", format=".1f")],
-    )
-    if sel_area:
+    ).add_params(alt.selection_point(name="pick", fields=["neighborhood"], on="click"))
+    if hl:
         sc_lab = alt.Chart(sc[sc["group"] == "Selected"]).mark_text(
             align="left", dx=7, color=AMBER, fontWeight="bold").encode(
             x="cases_total:Q", y="on_time_pct:Q", text="neighborhood:N")
         scatter = scatter + sc_lab
-    st.altair_chart(scatter.properties(height=400).interactive(), width="stretch")
+    st.altair_chart(scatter.properties(height=400), width="stretch", on_select="rerun", key="scatter_pick")
 
     tbl = pd.DataFrame({
         "Neighborhood": hoods["neighborhood"].values,
@@ -491,12 +517,14 @@ if view.startswith("All"):
     })
     styler = tbl.style.format({"Requests": "{:,}", "Closed": "{:,}", "On-time %": "{:.0f}",
                                "Median days": "{:.1f}", "Open & overdue": "{:,}"})
-    if sel_area:
-        sel_mask = (hoods["map_area"] == sel_area).to_numpy()
+    if hl:
+        sel_mask = (hoods["neighborhood"] == hl).to_numpy()
         styler = styler.apply(
             lambda row: ["background-color: #ffd6dd; color: #111" if sel_mask[row.name] else ""
                          for _ in row], axis=1)
-    st.dataframe(styler, width="stretch", hide_index=True)
+    st.caption("Click a row to highlight that neighborhood everywhere on this page.")
+    st.dataframe(styler, width="stretch", hide_index=True, on_select="rerun", selection_mode="single-row",
+                 key="table_pick")
 elif view == "My neighborhood":
     st.info("One neighborhood at a time. The assistant below uses only this neighborhood's rows plus citywide totals and declines other neighborhoods, the data-isolation pattern you'd use for partner-facing data.")
     name = nbhd  # chosen in the left sidebar
